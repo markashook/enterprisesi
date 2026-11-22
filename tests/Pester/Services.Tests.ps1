@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Pester tests for EnterpriseAI Services module.
+    Pester tests for EnterpriseSI Services module.
 #>
 
 $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Services.psm1'
+$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Services.psm1'
 
 BeforeAll {
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Services.psm1'
+    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Services.psm1'
     if (Test-Path $script:ModulePath) {
         Import-Module $script:ModulePath -Force
     }
@@ -62,15 +62,15 @@ Describe 'Services - Module' {
 }
 
 Describe 'Services - Config values' {
-    It 'Config OllamaServiceName is EnterpriseAI-Ollama' {
-        $configPath = Join-Path $script:RepoRoot 'config\enterpriseai.package.json'
+    It 'Config OllamaServiceName is EnterpriseSI-Ollama' {
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
-        $config.OllamaServiceName | Should -Be 'EnterpriseAI-Ollama'
+        $config.OllamaServiceName | Should -Be 'EnterpriseSI-Ollama'
     }
 
-    It 'Config LiteLLMServiceName is EnterpriseAI-LiteLLM' {
-        $configPath = Join-Path $script:RepoRoot 'config\enterpriseai.package.json'
+    It 'Config LiteLLMServiceName is EnterpriseSI-LiteLLM' {
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
-        $config.LiteLLMServiceName | Should -Be 'EnterpriseAI-LiteLLM'
+        $config.LiteLLMServiceName | Should -Be 'EnterpriseSI-LiteLLM'
     }
 }

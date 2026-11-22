@@ -5,7 +5,7 @@ function Import-EAIAclDependency {
     [CmdletBinding()]
     param()
 
-    $modulePath = Join-Path -Path $PSScriptRoot -ChildPath 'EnterpriseAI.Acl.psm1'
+    $modulePath = Join-Path -Path $PSScriptRoot -ChildPath 'EnterpriseSI.Acl.psm1'
     if (Test-Path -LiteralPath $modulePath -PathType Leaf) {
         Import-Module -Name $modulePath -Force -ErrorAction Stop | Out-Null
     }
@@ -35,7 +35,7 @@ function Get-EAISecretFilePath {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
     return Join-Path -Path $ProgramDataRoot -ChildPath 'Secrets\litellm.key'
@@ -50,11 +50,11 @@ function Set-EAILiteLLMApiKey {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     $secretPath = Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot
@@ -80,7 +80,7 @@ function Get-EAILiteLLMApiKey {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
     $secretPath = Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot
@@ -103,7 +103,7 @@ function Test-EAISecretExists {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
     return (Test-Path -LiteralPath (Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot) -PathType Leaf)
@@ -114,11 +114,11 @@ function Test-EAISecretsAclRestricted {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     $secretDirectory = Split-Path -Path (Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot) -Parent

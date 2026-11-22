@@ -1,0 +1,29 @@
+deployments/wsl2/.env
+deployments/wsl2/.*-volumes-migrated
+deployments/wsl2/data/ollama/
+deployments/wsl2/data/open-webui/
+deployments/wsl2/data/postgres/
+deployments/wsl2/venv-podman/
+
+# Build output (Build-Package.ps1, package and release workflows)
+/dist/
+
+# Vendored binaries are populated only by CI; keep the .gitkeep placeholders
+/vendor/*/*
+!/vendor/*/.gitkeep
+/packaging/package-layout/sources/*
+!/packaging/package-layout/sources/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+!.env.template
+*.pfx
+*.pem
+*.key

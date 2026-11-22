@@ -1,8 +1,14 @@
-# EnterpriseAI — User Documentation
+# EnterpriseSI — User Documentation
 
 ## Overview
 
-This directory contains end-user documentation for connecting to the EnterpriseAI Local Runtime and Gateway.
+This directory contains end-user documentation for connecting to the EnterpriseSI Local Runtime and Gateway.
+
+For the optional [WSL2 lab stack](../../deployments/wsl2/README.md), Open WebUI
+is included at http://127.0.0.1:3000. Host clients use
+`http://127.0.0.1:4000/v1`; model aliases are `local/<configured-model-name>`.
+The local operator manages provisioning and `.env` credentials instead of the
+native Windows package's model delivery and service-key storage.
 
 ## Contents
 

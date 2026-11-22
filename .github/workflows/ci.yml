@@ -118,8 +118,12 @@ jobs:
             }
             Import-Module powershell-yaml -ErrorAction Stop
 
+            # Compose-specific tags and merges are validated by Compose below.
             $yamlFiles = Get-ChildItem -Path . -Recurse -Include '*.yml','*.yaml' |
-              Where-Object { $_.FullName -notmatch '\\\.git\\' }
+              Where-Object {
+                $_.FullName -notmatch '\\\.git\\' -and
+                $_.FullName -notmatch '\\deployments\\wsl2\\docker-compose[^\\]*\.yml$'
+              }
 
             $failed = @()
             foreach ($file in $yamlFiles) {
@@ -140,11 +144,17 @@ jobs:
             Write-Host "powershell-yaml not available, skipping YAML validation: $($_.Exception.Message)"
           }
 
+      - name: Validate WSL Compose and provisioning
+        shell: powershell
+        run: |
+          python -B -m unittest discover -s tests -p test_wsl_deployment.py -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Check default endpoints are loopback-only
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $config = Get-Content 'config\enterpriseai.package.json' -Raw | ConvertFrom-Json
+          $config = Get-Content 'config\enterprisesi.package.json' -Raw | ConvertFrom-Json
           $failed = $false
 
           $litellmEndpoint = $config.LiteLLMEndpoint
@@ -184,7 +194,7 @@ jobs:
 
           if ($failed) { exit 1 }
 
-      - name: Check firewall rule names use EnterpriseAI- prefix
+      - name: Check firewall rule names use EnterpriseSI- prefix
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -192,8 +202,8 @@ jobs:
           $failed = $false
 
           foreach ($rule in $firewallPolicy.Rules) {
-            if ($rule.Name -notlike 'EnterpriseAI-*') {
-              Write-Host "FAIL: Firewall rule '$($rule.Name)' does not start with 'EnterpriseAI-'"
+            if ($rule.Name -notlike 'EnterpriseSI-*') {
+              Write-Host "FAIL: Firewall rule '$($rule.Name)' does not start with 'EnterpriseSI-'"
               $failed = $true
             } else {
               Write-Host "PASS: $($rule.Name)"
@@ -208,9 +218,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           $installScripts = @(
-            'scripts\Install-EnterpriseAI.ps1',
-            'scripts\Repair-EnterpriseAI.ps1',
-            'scripts\Uninstall-EnterpriseAI.ps1'
+            'scripts\Install-EnterpriseSI.ps1',
+            'scripts\Repair-EnterpriseSI.ps1',
+            'scripts\Uninstall-EnterpriseSI.ps1'
           )
 
           $hardFailPatterns = @(
@@ -311,3 +321,56 @@ jobs:
           name: pester-test-results
           path: test-results.xml
           if-no-files-found: ignore
+
+  dco:
+    name: DCO sign-off
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify Developer Certificate of Origin sign-off
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Author emails of AI agents. Keep in sync with CONTRIBUTING.md.
+          AGENT_EMAILS: 198982749+Copilot@users.noreply.github.com
+        run: |
+          set -uo pipefail
+          is_agent() {
+            case " $AGENT_EMAILS " in *" $1 "*) return 0 ;; esac
+            return 1
+          }
+          failed=0
+          for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            msg=$(git log -1 --format=%B "$sha")
+            author_email=$(git log -1 --format=%ae "$sha")
+            signoff="Signed-off-by: $(git log -1 --format='%an <%ae>' "$sha")"
+
+            # A human author signs off as themselves. An agent author needs a
+            # sign-off from a non-agent identity: a human certifies agent work.
+            if is_agent "$author_email"; then
+              human=0
+              while IFS= read -r line; do
+                email=${line##*<}
+                email=${email%>}
+                is_agent "$email" || human=1
+              done < <(printf '%s\n' "$msg" | grep -E '^Signed-off-by: .+ <[^>]+>$' || true)
+              if [ "$human" -eq 1 ]; then
+                echo "PASS: $sha (agent-authored, human sign-off)"
+                continue
+              fi
+              echo "FAIL: $sha is agent-authored and needs a Signed-off-by line from a human. See CONTRIBUTING.md."
+            elif printf '%s\n' "$msg" | grep -Fxq "$signoff"; then
+              echo "PASS: $sha (author sign-off)"
+              continue
+            else
+              echo "FAIL: $sha is missing '$signoff'. See CONTRIBUTING.md."
+            fi
+            failed=1
+          done
+          exit $failed

@@ -1,8 +1,13 @@
-# Connecting AI Clients
+# Connecting language model clients
+
+These instructions cover host clients for either deployment. For the
+[WSL2 lab stack](../../deployments/wsl2/README.md), model aliases use
+`local/<model-name>`, and Ollama has no published host port. The Windows-service
+backend address mentioned below applies only to the native Windows package.
 
 ## Endpoint
 
-Connect your AI client to the LiteLLM endpoint:
+Connect your language model client to the LiteLLM endpoint:
 
 ```
 http://127.0.0.1:4000
@@ -22,7 +27,7 @@ Contact your administrator for your API key.
 
 ## OpenAI-Compatible API
 
-LiteLLM exposes an OpenAI-compatible API. Any client that supports OpenAI can connect by changing the base URL to `http://127.0.0.1:4000` and using your API key.
+LiteLLM exposes an OpenAI-compatible API. Set the OpenAI client's base URL to `http://127.0.0.1:4000/v1` and use your API key.
 
 ## Available Models
 
@@ -39,7 +44,7 @@ Common aliases (configured by your administrator):
 
 ## Important: Ollama Is Not a User Endpoint
 
-The Ollama service runs on `http://127.0.0.2:11434` and is a **protected backend service**. Do not connect your AI client directly to Ollama. All user traffic should go through LiteLLM at `http://127.0.0.1:4000`.
+The Ollama service runs on `http://127.0.0.2:11434` and is a **protected backend service**. Do not connect your language model client directly to Ollama. All user traffic should go through LiteLLM at `http://127.0.0.1:4000`.
 
 ## Basic Test
 

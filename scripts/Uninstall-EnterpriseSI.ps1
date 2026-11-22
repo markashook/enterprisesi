@@ -202,12 +202,12 @@ function Get-EAIDefaultConfigPath {
     [CmdletBinding()]
     param()
 
-    $programDataPath = 'C:\ProgramData\EnterpriseAI\Config\enterpriseai.package.json'
+    $programDataPath = 'C:\ProgramData\EnterpriseSI\Config\enterprisesi.package.json'
     if (Test-Path -LiteralPath $programDataPath) {
         return $programDataPath
     }
 
-    return (Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\enterpriseai.package.json')
+    return (Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\enterprisesi.package.json')
 }
 
 function Read-EAIConfigFile {
@@ -228,14 +228,14 @@ function Read-EAIConfigFile {
     $configObject = $raw | ConvertFrom-Json -ErrorAction Stop
 
     $defaults = [ordered]@{
-        PackageShortName                = 'EnterpriseAI'
-        InstallRoot                     = 'C:\Program Files\EnterpriseAI'
-        ProgramDataRoot                 = 'C:\ProgramData\EnterpriseAI'
-        ServiceAccountName              = 'svc_EnterpriseAI'
-        OllamaServiceName               = 'EnterpriseAI-Ollama'
-        LiteLLMServiceName              = 'EnterpriseAI-LiteLLM'
-        RegistryKey                     = 'HKLM:\Software\EnterpriseAI\LocalRuntimeGateway'
-        FirewallRulePrefix              = 'EnterpriseAI-'
+        PackageShortName                = 'EnterpriseSI'
+        InstallRoot                     = 'C:\Program Files\EnterpriseSI'
+        ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
+        ServiceAccountName              = 'svc_EnterpriseSI'
+        OllamaServiceName               = 'EnterpriseSI-Ollama'
+        LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
+        RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+        FirewallRulePrefix              = 'EnterpriseSI-'
         RequireLiteLLMApiKey            = $true
         OllamaEndpoint                  = 'http://127.0.0.2:11434'
         LiteLLMEndpoint                 = 'http://127.0.0.1:4000'
@@ -531,7 +531,7 @@ function Ensure-EAIServiceAccount {
 
             $newLocalUser = Get-Command -Name New-LocalUser -ErrorAction SilentlyContinue
             if ($newLocalUser) {
-                New-LocalUser -Name $Name -Password $Password -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description 'EnterpriseAI service account' | Out-Null
+                New-LocalUser -Name $Name -Password $Password -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description 'EnterpriseSI service account' | Out-Null
             }
             else {
                 Invoke-EAIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, $plainPassword, '/add', '/expires:never', '/passwordchg:no') | Out-Null
@@ -739,7 +739,7 @@ function Render-EAILiteLLMConfiguration {
     }
 
     $content = @"
-# LiteLLM Configuration Template for EnterpriseAI
+# LiteLLM Configuration Template for EnterpriseSI
 # Rendered during install/repair. Do not edit directly on workstations.
 
 general_settings:
@@ -1193,14 +1193,14 @@ function Get-EAIValidationExitCode {
 }
 
 Import-EAIModules -Name @(
-    'EnterpriseAI.Logging',
-    'EnterpriseAI.Config',
-    'EnterpriseAI.Accounts',
-    'EnterpriseAI.Acl',
-    'EnterpriseAI.Services',
-    'EnterpriseAI.Secrets',
-    'EnterpriseAI.Firewall',
-    'EnterpriseAI.Validation'
+    'EnterpriseSI.Logging',
+    'EnterpriseSI.Config',
+    'EnterpriseSI.Accounts',
+    'EnterpriseSI.Acl',
+    'EnterpriseSI.Services',
+    'EnterpriseSI.Secrets',
+    'EnterpriseSI.Firewall',
+    'EnterpriseSI.Validation'
 )
 
 try {
@@ -1215,7 +1215,7 @@ try {
     }
 
     Initialize-EAILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Uninstall\uninstall.log')
-    Write-EAIScriptLog -Message 'Starting EnterpriseAI uninstall.' -Level 'INFO'
+    Write-EAIScriptLog -Message 'Starting EnterpriseSI uninstall.' -Level 'INFO'
 
     $partial = $false
     $steps = @(
@@ -1250,10 +1250,10 @@ try {
     }
 
     if ($partial) {
-        Exit-EAIScript -Code $script:ExitCodes.UninstallPartial -Message 'EnterpriseAI uninstall completed with partial failures.' -Level 'WARN'
+        Exit-EAIScript -Code $script:ExitCodes.UninstallPartial -Message 'EnterpriseSI uninstall completed with partial failures.' -Level 'WARN'
     }
 
-    Write-EAIScriptLog -Message 'EnterpriseAI uninstall completed successfully.' -Level 'INFO'
+    Write-EAIScriptLog -Message 'EnterpriseSI uninstall completed successfully.' -Level 'INFO'
     exit $script:ExitCodes.Success
 }
 catch {

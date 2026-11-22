@@ -1,12 +1,27 @@
-# INTENT.md — EnterpriseAI Local Runtime and Gateway
+# INTENT.md — EnterpriseSI Local Runtime and Gateway
 
 ## 1. Purpose
 
-This repository implements a Microsoft Configuration Manager (MECM/SCCM) compatible Windows deployment package that installs, configures, and manages a workstation-local AI runtime and gateway stack on enterprise developer workstations.
+This repository implements a Microsoft Configuration Manager (MECM/SCCM) compatible Windows deployment package that installs, configures, and manages a workstation-local language model runtime and gateway stack on enterprise developer workstations.
 
 The stack consists of:
 - **Ollama** — local model runtime, running as a protected Windows service
-- **LiteLLM** — OpenAI-compatible AI gateway/proxy, running as a Windows service and serving as the sole user-facing endpoint
+- **LiteLLM** — OpenAI-compatible language model gateway/proxy, running as a Windows service and serving as the sole user-facing endpoint
+
+### Separate local/lab container deployment
+
+The requirements below describe the native Windows MECM package. The optional
+[WSL2 container deployment](deployments/wsl2/README.md) is a distinct online lab
+path: Docker Engine in Ubuntu by default, with an optional Podman CDI override.
+It also includes PostgreSQL, disposable Redis, and Open WebUI. It provisions
+listed models through a one-shot outbound-enabled container, while runtime Ollama
+remains on an internal network without a published port. Images are release/digest
+pinned, writable data uses Linux-backed volumes, and helpers detect engine RAM/CPU
+capacity to persist configurable single-user resource defaults.
+
+This path does not claim the Windows package's offline, approved-registry,
+service-account, ACL, or Windows-service lifecycle guarantees. Its installation,
+migration, validation, and removal procedures are documented separately.
 
 ## 2. Scope
 
@@ -25,7 +40,7 @@ The stack consists of:
 ## 3. Out-of-Scope Items
 
 This package must **not**:
-- Install AI models (model content is delivered by separate packages)
+- Install language models (model content is delivered by separate packages)
 - Remove models by default during uninstall
 - Install or manage user clients (Open WebUI, Continue.dev, Cline, aider, etc.)
 - Expose Ollama or LiteLLM to the LAN
@@ -38,28 +53,28 @@ This package must **not**:
 ## 4. Architecture
 
 ```
-User AI Client
+User Client
       |
       | HTTP (OpenAI API)
       v
-LiteLLM (127.0.0.1:4000)   [EnterpriseAI-LiteLLM service]
+LiteLLM (127.0.0.1:4000)   [EnterpriseSI-LiteLLM service]
       |
       | HTTP (Ollama API)
       v
-Ollama (127.0.0.2:11434)   [EnterpriseAI-Ollama service]
+Ollama (127.0.0.2:11434)   [EnterpriseSI-Ollama service]
       |
       v
-Models (C:\ProgramData\EnterpriseAI\Models)
+Models (C:\ProgramData\EnterpriseSI\Models)
 ```
 
-Both services run as a local non-admin service account (`svc_EnterpriseAI`) under Windows. LiteLLM is the only documented user endpoint.
+Both services run as a local non-admin service account (`svc_EnterpriseSI`) under Windows. LiteLLM is the only documented user endpoint.
 
 ## 5. Service Model
 
 | Service Name         | Binary/Process   | Account            | Purpose                            |
 |----------------------|-----------------|--------------------|------------------------------------|
-| EnterpriseAI-Ollama  | ollama.exe       | svc_EnterpriseAI   | Local model inference backend      |
-| EnterpriseAI-LiteLLM | python / litellm | svc_EnterpriseAI   | OpenAI-compatible gateway/proxy    |
+| EnterpriseSI-Ollama  | ollama.exe       | svc_EnterpriseSI   | Local model inference backend      |
+| EnterpriseSI-LiteLLM | python / litellm | svc_EnterpriseSI   | OpenAI-compatible gateway/proxy    |
 
 Both services are configured with automatic recovery (restart on failure).
 
@@ -101,10 +116,10 @@ See `docs/admin/threat-model.md` for full details. Summary:
 
 ## 9. Filesystem Layout
 
-### Install Root: `C:\Program Files\EnterpriseAI`
+### Install Root: `C:\Program Files\EnterpriseSI`
 
 ```
-C:\Program Files\EnterpriseAI\
+C:\Program Files\EnterpriseSI\
 ├── bin\                    # Utility scripts and helpers
 ├── ollama\                 # Ollama binary and assets
 ├── litellm\                # LiteLLM Python application
@@ -113,10 +128,10 @@ C:\Program Files\EnterpriseAI\
 └── VERSION                 # Package version file
 ```
 
-### ProgramData Root: `C:\ProgramData\EnterpriseAI`
+### ProgramData Root: `C:\ProgramData\EnterpriseSI`
 
 ```
-C:\ProgramData\EnterpriseAI\
+C:\ProgramData\EnterpriseSI\
 ├── Config\                 # Active configuration files
 ├── LiteLLM\                # LiteLLM working directory
 ├── Ollama\                 # Ollama working directory
@@ -129,7 +144,7 @@ C:\ProgramData\EnterpriseAI\
 
 ## 10. Service Account Model
 
-- Default account: `.\svc_EnterpriseAI` (local account)
+- Default account: `.\svc_EnterpriseSI` (local account)
 - Non-admin, minimal privileges
 - Granted: "Log on as a service" LSA right
 - Denied: Interactive logon where practical
@@ -141,7 +156,7 @@ C:\ProgramData\EnterpriseAI\
 
 ## 11. Firewall Intent and Limitations
 
-Package-owned firewall rules use the prefix `EnterpriseAI-`. Uninstall removes only rules with this prefix.
+Package-owned firewall rules use the prefix `EnterpriseSI-`. Uninstall removes only rules with this prefix.
 
 Intended rules:
 - Block inbound to LiteLLM from non-loopback addresses
@@ -157,14 +172,14 @@ Validation produces a **WARN** (not PASS) if direct loopback access to Ollama ca
 
 - LiteLLM is configured to require an API key for all requests
 - `RequireLiteLLMApiKey: true` is the default and must not be set to false in production
-- API key is stored under `C:\ProgramData\EnterpriseAI\Secrets` with restricted ACL
+- API key is stored under `C:\ProgramData\EnterpriseSI\Secrets` with restricted ACL
 - Key is injected at deployment time; never committed to the repository
 - Validation tests that unauthenticated requests are rejected (HTTP 401) and authenticated requests succeed
 
 ## 13. Model Policy
 
 - This package does **not** install model content
-- Model content packages deliver files or registry/pointer references under `C:\ProgramData\EnterpriseAI\Models`
+- Model content packages deliver files or registry/pointer references under `C:\ProgramData\EnterpriseSI\Models`
 - Approved model aliases are defined in `config/approved-models.example.json` and activated in LiteLLM config
 - LiteLLM is configured to route only approved aliases; unknown model names are rejected
 - Users cannot add or pull arbitrary models through any supported interface
@@ -179,7 +194,7 @@ Validation produces a **WARN** (not PASS) if direct loopback access to Ollama ca
 
 ## 15. Install Behavior
 
-`scripts/Install-EnterpriseAI.ps1`:
+`scripts/Install-EnterpriseSI.ps1`:
 1. Require elevation (exit code 3 if not admin)
 2. Validate arguments and config file
 3. Validate package integrity (hashes where practical)
@@ -197,13 +212,13 @@ Validation produces a **WARN** (not PASS) if direct loopback access to Ollama ca
 15. Start LiteLLM service
 16. Run post-install validation
 17. Write package state to registry and state file
-18. Write install log to `C:\ProgramData\EnterpriseAI\Logs\Install\install.log`
+18. Write install log to `C:\ProgramData\EnterpriseSI\Logs\Install\install.log`
 
 Operations are idempotent where practical. Install may be re-run to repair state.
 
 ## 16. Repair Behavior
 
-`scripts/Repair-EnterpriseAI.ps1`:
+`scripts/Repair-EnterpriseSI.ps1`:
 1. Require elevation
 2. Reload package config
 3. Recreate missing directories
@@ -215,24 +230,24 @@ Operations are idempotent where practical. Install may be re-run to repair state
 9. Restore firewall rules
 10. Restart services if required
 11. Run post-repair validation
-12. Write repair log to `C:\ProgramData\EnterpriseAI\Logs\Repair\repair.log`
+12. Write repair log to `C:\ProgramData\EnterpriseSI\Logs\Repair\repair.log`
 
 Repair is idempotent; safe to run multiple times.
 
 ## 17. Uninstall Behavior
 
-`scripts/Uninstall-EnterpriseAI.ps1`:
+`scripts/Uninstall-EnterpriseSI.ps1`:
 1. Require elevation
 2. Stop LiteLLM service
 3. Stop Ollama service
 4. Remove LiteLLM service
 5. Remove Ollama service
-6. Remove only package-owned firewall rules (prefix `EnterpriseAI-`)
-7. Remove runtime files under `C:\Program Files\EnterpriseAI`
-8. Preserve `C:\ProgramData\EnterpriseAI` by default (configurable)
+6. Remove only package-owned firewall rules (prefix `EnterpriseSI-`)
+7. Remove runtime files under `C:\Program Files\EnterpriseSI`
+8. Preserve `C:\ProgramData\EnterpriseSI` by default (configurable)
 9. Disable service account by default (not deleted; configurable)
 10. Do not remove model content by default
-11. Write uninstall log to `C:\ProgramData\EnterpriseAI\Logs\Uninstall\uninstall.log`
+11. Write uninstall log to `C:\ProgramData\EnterpriseSI\Logs\Uninstall\uninstall.log`
 
 Parameters allow removal of ProgramData and/or the service account, but defaults preserve them.
 
@@ -241,19 +256,19 @@ Parameters allow removal of ProgramData and/or the service account, but defaults
 Detection method: `packaging/mecm/detection-method.ps1`
 
 Detection verifies:
-- Registry key `HKLM:\Software\EnterpriseAI\LocalRuntimeGateway` exists
+- Registry key `HKLM:\Software\EnterpriseSI\LocalRuntimeGateway` exists
 - `PackageVersion` value matches expected version
 - Both services exist
 - Install root and ProgramData root directories exist
 
 MECM commands:
-- Install: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json`
-- Repair: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json`
-- Uninstall: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json`
+- Install: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json`
+- Repair: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json`
+- Uninstall: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json`
 
 ## 19. Validation Behavior
 
-`scripts/Test-EnterpriseAI.ps1` / `scripts/Get-EnterpriseAIHealth.ps1`
+`scripts/Test-EnterpriseSI.ps1` / `scripts/Get-EnterpriseSIHealth.ps1`
 
 Validation produces results in states: `PASS`, `WARN`, `FAIL`, `SKIP`
 
@@ -288,7 +303,7 @@ Checks performed:
 - Runs Pester tests
 - Validates JSON/YAML configuration files
 - Checks default endpoints are loopback-only
-- Checks firewall rule names use `EnterpriseAI-` prefix
+- Checks firewall rule names use `EnterpriseSI-` prefix
 - Checks scripts do not perform install-time upstream downloads
 - Uploads test results as artifacts
 
@@ -354,7 +369,7 @@ The repository is acceptable when:
 6. **No arbitrary model pulls** — `RuntimeModelPullsEnabled` must default to `false`
 7. **Offline installable** — endpoint install must not download from the Internet
 8. **Idempotent operations** — install, repair, and validation must be safe to run multiple times
-9. **Uninstall preserves data** — `C:\ProgramData\EnterpriseAI` preserved by default; service account disabled not deleted by default
+9. **Uninstall preserves data** — `C:\ProgramData\EnterpriseSI` preserved by default; service account disabled not deleted by default
 10. **Firewall limitations documented** — Windows Firewall per-process loopback limitations acknowledged in code and docs
 11. **Validation produces WARN not FAIL** for loopback firewall limitations; produces FAIL only for confirmed misconfigurations
 12. **Exit codes** — scripts must use the defined exit code convention (0=success, 1=failure, 2=invalid args, 3=not elevated, etc.)

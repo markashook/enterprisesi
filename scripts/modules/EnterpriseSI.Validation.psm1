@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 
 $script:EAIValidationRoot = (Resolve-Path -Path (Join-Path -Path $PSScriptRoot -ChildPath '..\..') -ErrorAction SilentlyContinue).Path
 if (-not $script:EAIValidationRoot) { $script:EAIValidationRoot = Join-Path -Path $PSScriptRoot -ChildPath '..\..' }
-foreach ($moduleName in @('EnterpriseAI.Config.psm1', 'EnterpriseAI.Accounts.psm1', 'EnterpriseAI.Services.psm1', 'EnterpriseAI.Secrets.psm1', 'EnterpriseAI.Firewall.psm1')) {
+foreach ($moduleName in @('EnterpriseSI.Config.psm1', 'EnterpriseSI.Accounts.psm1', 'EnterpriseSI.Services.psm1', 'EnterpriseSI.Secrets.psm1', 'EnterpriseSI.Firewall.psm1')) {
     $modulePath = Join-Path -Path $PSScriptRoot -ChildPath $moduleName
     if (Test-Path -LiteralPath $modulePath -PathType Leaf) { Import-Module -Name $modulePath -Force -ErrorAction Stop | Out-Null }
 }
@@ -52,7 +52,7 @@ function Get-EAIHttpStatusCode {
 
 function Get-EAIApprovedModelAliases {
     [CmdletBinding()]
-    param([Parameter()][ValidateNotNullOrEmpty()][string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI')
+    param([Parameter()][ValidateNotNullOrEmpty()][string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI')
     foreach ($path in @((Join-Path -Path $ProgramDataRoot -ChildPath 'Config\approved-models.json'), (Join-Path -Path $script:EAIValidationRoot -ChildPath 'config\approved-models.example.json'))) {
         if (Test-Path -LiteralPath $path -PathType Leaf) {
             $json = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
@@ -116,7 +116,7 @@ function Test-EAIServicesRunning {
         if (-not (Test-EAIServiceRunning -ServiceName $serviceName)) { $issues += ('Service not running: {0}' -f $serviceName) }
     }
     if ($issues.Count -gt 0) { return Format-EAIValidationResult -Name 'Services' -State FAIL -Message ($issues -join '; ') -ExitCode 10 }
-    Format-EAIValidationResult -Name 'Services' -State PASS -Message 'Both EnterpriseAI services are present and running.'
+    Format-EAIValidationResult -Name 'Services' -State PASS -Message 'Both EnterpriseSI services are present and running.'
 }
 
 function Test-EAIEndpointBinding {

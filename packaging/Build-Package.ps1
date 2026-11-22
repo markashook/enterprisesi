@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds the EnterpriseAI release package ZIP artifact.
+    Builds the EnterpriseSI release package ZIP artifact.
 
 .DESCRIPTION
     Assembles all package components into a release ZIP archive with the standard layout:
 
-        EnterpriseAI-LocalRuntimeGateway/
+        EnterpriseSI-LocalRuntimeGateway/
         ├── README.txt
         ├── VERSION
         ├── manifest/
@@ -16,7 +16,7 @@
         ├── docs/
         └── packaging/mecm/
 
-    Output filename format: EnterpriseAI-LocalRuntimeGateway-<version>-win-x64.zip
+    Output filename format: EnterpriseSI-LocalRuntimeGateway-<version>-win-x64.zip
 
 .PARAMETER RepoRoot
     Root of the repository. Defaults to two levels up from script location.
@@ -99,8 +99,8 @@ try {
     }
 
     # Prepare staging directory
-    $stagingDir = Join-Path $env:TEMP "EnterpriseAI-Build-$(Get-Date -Format 'yyyyMMddHHmmss')"
-    $packageDir = Join-Path $stagingDir 'EnterpriseAI-LocalRuntimeGateway'
+    $stagingDir = Join-Path $env:TEMP "EnterpriseSI-Build-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    $packageDir = Join-Path $stagingDir 'EnterpriseSI-LocalRuntimeGateway'
     New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
 
     Write-Log "Staging package to: $packageDir"
@@ -143,7 +143,7 @@ try {
     }
 
     # Build ZIP
-    $zipName = "EnterpriseAI-LocalRuntimeGateway-$Version-win-x64.zip"
+    $zipName = "EnterpriseSI-LocalRuntimeGateway-$Version-win-x64.zip"
     $zipPath = Join-Path $OutputDir $zipName
 
     Write-Log "Creating ZIP: $zipPath"

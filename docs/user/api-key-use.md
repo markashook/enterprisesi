@@ -4,6 +4,11 @@
 
 The LiteLLM endpoint requires an API key for all requests. This key is provisioned by your administrator during package installation.
 
+For the separate [WSL2 lab stack](../../deployments/wsl2/README.md), the local
+operator manages credentials in `.env`; launchers generate a random first-run
+master key and never print it. Treat that key as administrative. Host OpenAI
+clients use `http://127.0.0.1:4000/v1`; the bundled WebUI uses the internal gateway.
+
 ## Setting the API Key in Your Client
 
 Most OpenAI-compatible clients use one of these methods:
@@ -35,7 +40,7 @@ Your API key is set by your administrator during deployment. Contact your IT/adm
 
 - Do not share your API key with others
 - Do not commit your API key to source control
-- The API key grants access to AI inference on this workstation only
+- The API key grants access to language model inference on this workstation only
 - Your administrator can rotate or revoke keys
 
 ## Troubleshooting

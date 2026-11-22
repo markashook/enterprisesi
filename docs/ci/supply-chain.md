@@ -2,11 +2,17 @@
 
 ## Overview
 
-The EnterpriseAI package implements the following supply chain security controls:
+The EnterpriseSI package implements the following supply chain security controls:
 
 ## Pinned Versions
 
-All upstream component versions are pinned in `manifest/dependencies.lock.json`. No floating version references are used in release builds. CI validates that no `PLACEHOLDER` values remain before building a release.
+Native Windows package component versions are pinned in `manifest/dependencies.lock.json`. No floating version references are used in release builds. CI validates that no `PLACEHOLDER` values remain before building a release.
+
+The separate [WSL2 lab stack](../../deployments/wsl2/README.md) pins image release
+tags and Linux/amd64 manifest digests directly in Compose. Update both together,
+verify upstream manifests, and validate GPU inference on the target engine.
+Container images/models are not included in the native package's dependency
+bundle or SBOM; model tags are mutable and require deliberate update management.
 
 ## Hash Verification
 
@@ -20,7 +26,7 @@ A Software Bill of Materials (SBOM) in SPDX 2.3 JSON format is generated during 
 
 ## Offline Installation
 
-Endpoint workstations never download from the Internet during installation. All components are bundled in the release artifact. This eliminates a class of supply chain risks at install time.
+Native Windows package workstations never download from the Internet during installation. All components are bundled in the release artifact. This eliminates a class of supply chain risks at install time. The optional WSL2 lab deployment is online and does not provide this guarantee.
 
 ## CI Isolation
 

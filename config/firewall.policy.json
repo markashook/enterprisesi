@@ -1,8 +1,8 @@
 {
-  "FirewallRulePrefix": "EnterpriseAI-",
+  "FirewallRulePrefix": "EnterpriseSI-",
   "Rules": [
     {
-      "Name": "EnterpriseAI-LiteLLM-Inbound-Block-NonLoopback",
+      "Name": "EnterpriseSI-LiteLLM-Inbound-Block-NonLoopback",
       "Direction": "Inbound",
       "Action": "Block",
       "Protocol": "TCP",
@@ -12,7 +12,7 @@
       "Note": "Windows Firewall may not enforce per-process loopback rules in all configurations. See INTENT.md section 11."
     },
     {
-      "Name": "EnterpriseAI-LiteLLM-Inbound-Allow-Loopback",
+      "Name": "EnterpriseSI-LiteLLM-Inbound-Allow-Loopback",
       "Direction": "Inbound",
       "Action": "Allow",
       "Protocol": "TCP",
@@ -21,7 +21,7 @@
       "Description": "Allow loopback inbound to LiteLLM"
     },
     {
-      "Name": "EnterpriseAI-Ollama-Inbound-Block-NonLoopback",
+      "Name": "EnterpriseSI-Ollama-Inbound-Block-NonLoopback",
       "Direction": "Inbound",
       "Action": "Block",
       "Protocol": "TCP",
@@ -31,7 +31,7 @@
       "Note": "Windows Firewall may not enforce per-process loopback rules in all configurations. Validation produces WARN not FAIL for loopback isolation checks. See INTENT.md section 11."
     },
     {
-      "Name": "EnterpriseAI-Ollama-Inbound-Allow-Loopback",
+      "Name": "EnterpriseSI-Ollama-Inbound-Allow-Loopback",
       "Direction": "Inbound",
       "Action": "Allow",
       "Protocol": "TCP",
@@ -40,7 +40,7 @@
       "Description": "Allow loopback inbound to Ollama from LiteLLM backend"
     },
     {
-      "Name": "EnterpriseAI-Ollama-Outbound-Block-Internet",
+      "Name": "EnterpriseSI-Ollama-Outbound-Block-Internet",
       "Direction": "Outbound",
       "Action": "Block",
       "Protocol": "TCP",

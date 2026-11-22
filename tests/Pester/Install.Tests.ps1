@@ -8,7 +8,7 @@
 
 BeforeAll {
     $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $InstallScript = Join-Path $RepoRoot 'scripts\Install-EnterpriseAI.ps1'
+    $InstallScript = Join-Path $RepoRoot 'scripts\Install-EnterpriseSI.ps1'
     $ValidFixture = Join-Path $RepoRoot 'tests\fixtures\package-config.valid.json'
 }
 
@@ -49,14 +49,14 @@ Describe 'Install - Script existence' {
 
 Describe 'Install - Required modules' {
     $modules = @(
-        'EnterpriseAI.Logging.psm1',
-        'EnterpriseAI.Config.psm1',
-        'EnterpriseAI.Accounts.psm1',
-        'EnterpriseAI.Acl.psm1',
-        'EnterpriseAI.Services.psm1',
-        'EnterpriseAI.Secrets.psm1',
-        'EnterpriseAI.Firewall.psm1',
-        'EnterpriseAI.Validation.psm1'
+        'EnterpriseSI.Logging.psm1',
+        'EnterpriseSI.Config.psm1',
+        'EnterpriseSI.Accounts.psm1',
+        'EnterpriseSI.Acl.psm1',
+        'EnterpriseSI.Services.psm1',
+        'EnterpriseSI.Secrets.psm1',
+        'EnterpriseSI.Firewall.psm1',
+        'EnterpriseSI.Validation.psm1'
     )
 
     It 'Module <ModFile> exists' -TestCases ($modules | ForEach-Object { @{ ModFile = $_ } }) {

@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    MECM/SCCM detection method for EnterpriseAI Local Runtime and Gateway.
+    MECM/SCCM detection method for EnterpriseSI Local Runtime and Gateway.
 
 .DESCRIPTION
-    This script is used as the MECM/SCCM detection method for the EnterpriseAI application.
+    This script is used as the MECM/SCCM detection method for the EnterpriseSI application.
     It checks whether the package is correctly installed by verifying:
     - Registry key and version
     - Services exist
@@ -23,11 +23,11 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$RegistryKey = 'HKLM:\Software\EnterpriseAI\LocalRuntimeGateway'
-$ExpectedInstallRoot = 'C:\Program Files\EnterpriseAI'
-$ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
-$OllamaServiceName = 'EnterpriseAI-Ollama'
-$LiteLLMServiceName = 'EnterpriseAI-LiteLLM'
+$RegistryKey = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+$ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
+$ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
+$OllamaServiceName = 'EnterpriseSI-Ollama'
+$LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
 $VersionFile = Join-Path $ExpectedInstallRoot 'VERSION'
 
 function Get-ExpectedVersion {

@@ -1,0 +1,2 @@
+deployments/wsl2/*.sh text eol=lf
+deployments/wsl2/data/litellm/config.yaml.txt text eol=lf

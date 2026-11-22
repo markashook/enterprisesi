@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Pester tests for EnterpriseAI.Config module and config parsing.
+    Pester tests for EnterpriseSI.Config module and config parsing.
 #>
 
 $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Config.psm1'
+$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Config.psm1'
 
 BeforeAll {
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Config.psm1'
+    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Config.psm1'
     $ValidFixture = Join-Path $script:RepoRoot 'tests\fixtures\package-config.valid.json'
     $InvalidFixture = Join-Path $script:RepoRoot 'tests\fixtures\package-config.invalid.json'
 
@@ -58,9 +58,9 @@ Describe 'Config - Valid fixture' {
         $config.PreserveProgramDataOnUninstall | Should -Be $true
     }
 
-    It 'Valid config FirewallRulePrefix starts with EnterpriseAI-' {
+    It 'Valid config FirewallRulePrefix starts with EnterpriseSI-' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.FirewallRulePrefix | Should -BeLike 'EnterpriseAI-*'
+        $config.FirewallRulePrefix | Should -BeLike 'EnterpriseSI-*'
     }
 }
 
@@ -85,7 +85,7 @@ Describe 'Config - Invalid fixture' {
     }
 }
 
-Describe 'Config - EnterpriseAI.Config module' {
+Describe 'Config - EnterpriseSI.Config module' {
     It 'Module file exists' {
         $script:ModulePath | Should -Exist
     }

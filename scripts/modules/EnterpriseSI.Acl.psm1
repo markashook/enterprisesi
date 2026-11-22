@@ -91,7 +91,7 @@ function Set-EAIAclProfile {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
@@ -121,11 +121,11 @@ function Set-EAIInstallRootAcl {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$InstallRoot = 'C:\Program Files\EnterpriseAI',
+        [string]$InstallRoot = 'C:\Program Files\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     Set-EAIAclProfile -Path $InstallRoot -Profile InstallRoot -ServiceAccountName $ServiceAccountName
@@ -136,11 +136,11 @@ function Set-EAIProgramDataAcl {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     Set-EAIAclProfile -Path $ProgramDataRoot -Profile ProgramData -ServiceAccountName $ServiceAccountName
@@ -151,11 +151,11 @@ function Set-EAISecretsAcl {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$SecretsPath = 'C:\ProgramData\EnterpriseAI\Secrets',
+        [string]$SecretsPath = 'C:\ProgramData\EnterpriseSI\Secrets',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     Set-EAIAclProfile -Path $SecretsPath -Profile Secrets -ServiceAccountName $ServiceAccountName
@@ -166,11 +166,11 @@ function Set-EAILogsAcl {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$LogsPath = 'C:\ProgramData\EnterpriseAI\Logs',
+        [string]$LogsPath = 'C:\ProgramData\EnterpriseSI\Logs',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     Set-EAIAclProfile -Path $LogsPath -Profile Logs -ServiceAccountName $ServiceAccountName
@@ -181,11 +181,11 @@ function Set-EAIModelsAcl {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ModelsPath = 'C:\ProgramData\EnterpriseAI\Models',
+        [string]$ModelsPath = 'C:\ProgramData\EnterpriseSI\Models',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     Set-EAIAclProfile -Path $ModelsPath -Profile Models -ServiceAccountName $ServiceAccountName
@@ -204,7 +204,7 @@ function Test-EAIAclCompliant {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
@@ -246,15 +246,15 @@ function Repair-EAIAcls {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$InstallRoot = 'C:\Program Files\EnterpriseAI',
+        [string]$InstallRoot = 'C:\Program Files\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
     Set-EAIInstallRootAcl -InstallRoot $InstallRoot -ServiceAccountName $ServiceAccountName | Out-Null

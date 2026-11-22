@@ -2,7 +2,7 @@
 
 ## Overview
 
-[Continue.dev](https://continue.dev) is an open-source AI coding assistant for VS Code and JetBrains IDEs. You can connect it to your local EnterpriseAI gateway.
+[Continue.dev](https://continue.dev) is an open-source silicon intern for coding in VS Code and JetBrains IDEs. You can connect it to your local EnterpriseSI gateway.
 
 ## Configuration
 
@@ -12,14 +12,14 @@ Edit your Continue.dev configuration file (`~/.continue/config.json` or via the 
 {
   "models": [
     {
-      "title": "EnterpriseAI - Chat",
+      "title": "EnterpriseSI - Chat",
       "provider": "openai",
       "model": "approved-chat",
       "apiBase": "http://127.0.0.1:4000",
       "apiKey": "<your-api-key>"
     },
     {
-      "title": "EnterpriseAI - Code",
+      "title": "EnterpriseSI - Code",
       "provider": "openai",
       "model": "approved-code",
       "apiBase": "http://127.0.0.1:4000",
@@ -30,6 +30,11 @@ Edit your Continue.dev configuration file (`~/.continue/config.json` or via the 
 ```
 
 Replace `<your-api-key>` with your actual API key.
+
+For the [WSL2 lab stack](../../deployments/wsl2/README.md), use the configured
+alias such as `local/granite3.1-dense:8b-instruct-q4_K_M` instead of the native
+package's example aliases, and set `apiBase` to `http://127.0.0.1:4000/v1`.
+Ollama has no published host port in the container deployment.
 
 ## Notes
 

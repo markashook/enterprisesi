@@ -1,6 +1,6 @@
 # Vendor Directory
 
-This directory contains vendored upstream components required by the EnterpriseAI Local Runtime and Gateway package.
+This directory contains vendored upstream components required by the EnterpriseSI Local Runtime and Gateway package.
 
 ## Contents
 
@@ -26,6 +26,8 @@ During CI packaging (`packaging/New-DependencyBundle.ps1`):
 
 - Do NOT commit binary files to this directory.
 - Do NOT modify `.gitkeep` files.
-- All version pinning is in `manifest/dependencies.lock.json`.
+- Native Windows dependency version pinning is in `manifest/dependencies.lock.json`.
+- The optional [WSL2 lab stack](../deployments/wsl2/README.md) pins container images
+  in Compose and does not use this vendor directory.
 - All hash verification is in `manifest/hashes.sha256`.
 - See `docs/ci/dependency-mirroring.md` for the mirroring strategy.

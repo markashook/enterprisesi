@@ -6,7 +6,7 @@
 
 BeforeAll {
     $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $UninstallScript = Join-Path $RepoRoot 'scripts\Uninstall-EnterpriseAI.ps1'
+    $UninstallScript = Join-Path $RepoRoot 'scripts\Uninstall-EnterpriseSI.ps1'
 }
 
 Describe 'Uninstall - Script existence' {
@@ -38,9 +38,9 @@ Describe 'Uninstall - Script existence' {
         $content | Should -Match 'PreserveProgramData|RemoveProgramData'
     }
 
-    It 'Uninstall only removes EnterpriseAI- prefixed firewall rules' {
+    It 'Uninstall only removes EnterpriseSI- prefixed firewall rules' {
         $content = Get-Content $UninstallScript -Raw
         # Should reference firewall rule prefix
-        $content | Should -Match 'EnterpriseAI-'
+        $content | Should -Match 'EnterpriseSI-'
     }
 }

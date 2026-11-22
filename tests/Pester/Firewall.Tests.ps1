@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Pester tests for EnterpriseAI firewall module.
+    Pester tests for EnterpriseSI firewall module.
 #>
 
 $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Firewall.psm1'
+$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Firewall.psm1'
 
 BeforeAll {
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Firewall.psm1'
+    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Firewall.psm1'
     $FirewallPolicy = Join-Path $script:RepoRoot 'config\firewall.policy.json'
 
     if (Test-Path $script:ModulePath) {
@@ -26,10 +26,10 @@ Describe 'Firewall - Policy file' {
         { Get-Content $FirewallPolicy -Raw | ConvertFrom-Json } | Should -Not -Throw
     }
 
-    It 'All firewall rule names use EnterpriseAI- prefix' {
+    It 'All firewall rule names use EnterpriseSI- prefix' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
         foreach ($rule in $policy.Rules) {
-            $rule.Name | Should -BeLike 'EnterpriseAI-*' -Because "all package firewall rules must use the EnterpriseAI- prefix"
+            $rule.Name | Should -BeLike 'EnterpriseSI-*' -Because "all package firewall rules must use the EnterpriseSI- prefix"
         }
     }
 
@@ -107,14 +107,14 @@ Describe 'Firewall - Module' {
 
 Describe 'Firewall - Security requirements' {
     It 'Config default endpoints are loopback-only' {
-        $configPath = Join-Path $script:RepoRoot 'config\enterpriseai.package.json'
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
         $config.OllamaEndpoint | Should -Match '^http://127\.'
     }
 
     It 'Config RuntimeModelPullsEnabled is false by default' {
-        $configPath = Join-Path $script:RepoRoot 'config\enterpriseai.package.json'
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.RuntimeModelPullsEnabled | Should -Be $false
     }

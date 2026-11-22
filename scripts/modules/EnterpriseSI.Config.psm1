@@ -18,7 +18,7 @@ function Get-EAIConfigPath {
     [CmdletBinding()]
     param()
 
-    $candidate = Join-Path -Path $PSScriptRoot -ChildPath '..\..\config\enterpriseai.package.json'
+    $candidate = Join-Path -Path $PSScriptRoot -ChildPath '..\..\config\enterprisesi.package.json'
     try {
         return (Resolve-Path -Path $candidate -ErrorAction Stop).Path
     }

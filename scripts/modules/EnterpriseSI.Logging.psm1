@@ -43,7 +43,7 @@ function Initialize-EAILog {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$LogFileName = 'EnterpriseAI.log',
+        [string]$LogFileName = 'EnterpriseSI.log',
 
         [Parameter()]
         [switch]$Force

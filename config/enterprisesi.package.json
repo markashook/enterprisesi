@@ -1,0 +1,19 @@
+{
+  "PackageName": "EnterpriseSI Local Runtime and Gateway",
+  "PackageShortName": "EnterpriseSI",
+  "InstallRoot": "C:\\Program Files\\EnterpriseSI",
+  "ProgramDataRoot": "C:\\ProgramData\\EnterpriseSI",
+  "ServiceAccountName": "svc_EnterpriseSI",
+  "OllamaServiceName": "EnterpriseSI-Ollama",
+  "LiteLLMServiceName": "EnterpriseSI-LiteLLM",
+  "OllamaEndpoint": "http://127.0.0.2:11434",
+  "LiteLLMEndpoint": "http://127.0.0.1:4000",
+  "ApprovedModelRegistryUrl": "",
+  "RuntimeModelPullsEnabled": false,
+  "PreserveProgramDataOnUninstall": true,
+  "DisableServiceAccountOnUninstall": true,
+  "RemoveServiceAccountOnUninstall": false,
+  "FirewallRulePrefix": "EnterpriseSI-",
+  "RequireLiteLLMApiKey": true,
+  "FailIfRegistryUrlMissingWhenPullsEnabled": true
+}

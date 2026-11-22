@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Downloads and stages pinned dependency components for the EnterpriseAI package.
+    Downloads and stages pinned dependency components for the EnterpriseSI package.
 
 .DESCRIPTION
     Reads manifest/dependencies.lock.json, downloads pinned upstream components,
@@ -98,7 +98,7 @@ try {
         }
     }
 
-    $tempDir = Join-Path $env:TEMP "EnterpriseAI-DependencyBundle-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    $tempDir = Join-Path $env:TEMP "EnterpriseSI-DependencyBundle-$(Get-Date -Format 'yyyyMMddHHmmss')"
     New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
     try {

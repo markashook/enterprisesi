@@ -9,7 +9,7 @@ function Get-EAIFirewallRuleDefinitions {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-',
+        [string]$Prefix = 'EnterpriseSI-',
 
         [Parameter()]
         [AllowNull()]
@@ -38,11 +38,11 @@ function New-EAIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-',
+        [string]$Prefix = 'EnterpriseSI-',
 
         [Parameter()]
         [AllowNull()]
-        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseAI\Runtime\ollama.exe'
+        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe'
     )
 
     foreach ($definition in (Get-EAIFirewallRuleDefinitions -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath)) {
@@ -85,7 +85,7 @@ function Test-EAIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-'
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
     $result = [ordered]@{}
@@ -111,11 +111,11 @@ function Repair-EAIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-',
+        [string]$Prefix = 'EnterpriseSI-',
 
         [Parameter()]
         [AllowNull()]
-        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseAI\Runtime\ollama.exe'
+        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe'
     )
 
     $status = Test-EAIFirewallRules -Prefix $Prefix
@@ -132,7 +132,7 @@ function Remove-EAIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-'
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
     $rules = Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ($Prefix + '*') }

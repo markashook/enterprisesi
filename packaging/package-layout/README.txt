@@ -1,4 +1,4 @@
-EnterpriseAI Local Runtime and Gateway
+EnterpriseSI Local Runtime and Gateway
 ======================================
 
 VERSION: See VERSION file
@@ -21,13 +21,13 @@ QUICK START (MECM/SCCM)
 See packaging/mecm/application-notes.md for MECM/SCCM application setup.
 
 Install command:
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 
 Repair command:
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 
 Uninstall command:
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 
 Detection method:
   See packaging/mecm/detection-method.ps1

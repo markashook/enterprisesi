@@ -1,14 +1,14 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Pester tests for EnterpriseAI ACL module.
+    Pester tests for EnterpriseSI ACL module.
 #>
 
 $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:ModulePath = Join-Path $RepoRoot 'scripts\modules\EnterpriseAI.Acl.psm1'
+$script:ModulePath = Join-Path $RepoRoot 'scripts\modules\EnterpriseSI.Acl.psm1'
 
 BeforeAll {
-    $script:ModulePath = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\modules\EnterpriseAI.Acl.psm1'
+    $script:ModulePath = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'scripts\modules\EnterpriseSI.Acl.psm1'
     if (Test-Path $script:ModulePath) {
         Import-Module $script:ModulePath -Force
     }

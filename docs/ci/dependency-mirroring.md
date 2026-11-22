@@ -2,6 +2,11 @@
 
 ## Overview
 
+This process covers vendored dependencies of the native Windows package. The
+[WSL2 lab stack](../../deployments/wsl2/README.md) uses release/digest-pinned
+container images and downloads missing models during provisioning; it is not
+an offline deployment produced by this dependency-bundle workflow.
+
 Upstream components (Ollama, LiteLLM, Python, NSSM) are downloaded and verified during CI packaging only. Endpoint workstations never download from the Internet during installation.
 
 ## How It Works

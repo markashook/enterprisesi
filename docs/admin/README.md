@@ -1,8 +1,13 @@
-# EnterpriseAI Local Runtime and Gateway — Administrator Documentation
+# EnterpriseSI Local Runtime and Gateway — Administrator Documentation
 
 ## Overview
 
-This directory contains administrator documentation for deploying and managing the EnterpriseAI Local Runtime and Gateway package on enterprise Windows workstations.
+This directory contains administrator documentation for deploying and managing the EnterpriseSI Local Runtime and Gateway package on enterprise Windows workstations.
+
+For the separate online Linux-container lab stack, use the
+[WSL2 deployment guide](../../deployments/wsl2/README.md), including its migration,
+resource tuning, validation, and shutdown instructions. The Windows service
+procedures below do not manage containers.
 
 ## Contents
 
@@ -20,21 +25,21 @@ This directory contains administrator documentation for deploying and managing t
 ## Architecture Summary
 
 ```
-User AI Client (e.g., Continue.dev, Open WebUI)
+User Client (e.g., Continue.dev, Open WebUI)
       |
       | HTTP (OpenAI API) - requires API key
       v
-LiteLLM  [http://127.0.0.1:4000]  [EnterpriseAI-LiteLLM service]
+LiteLLM  [http://127.0.0.1:4000]  [EnterpriseSI-LiteLLM service]
       |
       | HTTP (Ollama API) - internal only
       v
-Ollama   [http://127.0.0.2:11434] [EnterpriseAI-Ollama service]
+Ollama   [http://127.0.0.2:11434] [EnterpriseSI-Ollama service]
       |
       v
-Models  [C:\ProgramData\EnterpriseAI\Models]
+Models  [C:\ProgramData\EnterpriseSI\Models]
 ```
 
-Both services run under the local service account `svc_EnterpriseAI`. Users connect only to LiteLLM. Ollama is a protected backend service.
+Both services run under the local service account `svc_EnterpriseSI`. Users connect only to LiteLLM. Ollama is a protected backend service.
 
 ## Quick Reference
 
@@ -42,11 +47,11 @@ Both services run under the local service account `svc_EnterpriseAI`. Users conn
 |-----------------------|------------------------------------------------|
 | LiteLLM Endpoint      | http://127.0.0.1:4000                          |
 | Ollama Endpoint       | http://127.0.0.2:11434 (backend only)          |
-| Install Root          | C:\Program Files\EnterpriseAI                  |
-| ProgramData Root      | C:\ProgramData\EnterpriseAI                    |
-| Service Account       | svc_EnterpriseAI                               |
-| Ollama Service        | EnterpriseAI-Ollama                            |
-| LiteLLM Service       | EnterpriseAI-LiteLLM                           |
-| Firewall Rule Prefix  | EnterpriseAI-                                  |
-| Registry Key          | HKLM:\Software\EnterpriseAI\LocalRuntimeGateway|
-| Install Log           | C:\ProgramData\EnterpriseAI\Logs\Install\install.log |
+| Install Root          | C:\Program Files\EnterpriseSI                  |
+| ProgramData Root      | C:\ProgramData\EnterpriseSI                    |
+| Service Account       | svc_EnterpriseSI                               |
+| Ollama Service        | EnterpriseSI-Ollama                            |
+| LiteLLM Service       | EnterpriseSI-LiteLLM                           |
+| Firewall Rule Prefix  | EnterpriseSI-                                  |
+| Registry Key          | HKLM:\Software\EnterpriseSI\LocalRuntimeGateway|
+| Install Log           | C:\ProgramData\EnterpriseSI\Logs\Install\install.log |

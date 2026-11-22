@@ -1,16 +1,9 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
-[CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'Medium')]
+[CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [ValidateNotNullOrEmpty()]
-    [string]$ConfigPath,
-
     [Parameter()]
-    [Security.SecureString]$ServiceAccountPassword,
-
-    [Parameter()]
-    [Security.SecureString]$LiteLLMApiKey
+    [string]$ConfigPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -202,12 +195,12 @@ function Get-EAIDefaultConfigPath {
     [CmdletBinding()]
     param()
 
-    $programDataPath = 'C:\ProgramData\EnterpriseAI\Config\enterpriseai.package.json'
+    $programDataPath = 'C:\ProgramData\EnterpriseSI\Config\enterprisesi.package.json'
     if (Test-Path -LiteralPath $programDataPath) {
         return $programDataPath
     }
 
-    return (Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\enterpriseai.package.json')
+    return (Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\enterprisesi.package.json')
 }
 
 function Read-EAIConfigFile {
@@ -228,14 +221,14 @@ function Read-EAIConfigFile {
     $configObject = $raw | ConvertFrom-Json -ErrorAction Stop
 
     $defaults = [ordered]@{
-        PackageShortName                = 'EnterpriseAI'
-        InstallRoot                     = 'C:\Program Files\EnterpriseAI'
-        ProgramDataRoot                 = 'C:\ProgramData\EnterpriseAI'
-        ServiceAccountName              = 'svc_EnterpriseAI'
-        OllamaServiceName               = 'EnterpriseAI-Ollama'
-        LiteLLMServiceName              = 'EnterpriseAI-LiteLLM'
-        RegistryKey                     = 'HKLM:\Software\EnterpriseAI\LocalRuntimeGateway'
-        FirewallRulePrefix              = 'EnterpriseAI-'
+        PackageShortName                = 'EnterpriseSI'
+        InstallRoot                     = 'C:\Program Files\EnterpriseSI'
+        ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
+        ServiceAccountName              = 'svc_EnterpriseSI'
+        OllamaServiceName               = 'EnterpriseSI-Ollama'
+        LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
+        RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+        FirewallRulePrefix              = 'EnterpriseSI-'
         RequireLiteLLMApiKey            = $true
         OllamaEndpoint                  = 'http://127.0.0.2:11434'
         LiteLLMEndpoint                 = 'http://127.0.0.1:4000'
@@ -531,7 +524,7 @@ function Ensure-EAIServiceAccount {
 
             $newLocalUser = Get-Command -Name New-LocalUser -ErrorAction SilentlyContinue
             if ($newLocalUser) {
-                New-LocalUser -Name $Name -Password $Password -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description 'EnterpriseAI service account' | Out-Null
+                New-LocalUser -Name $Name -Password $Password -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description 'EnterpriseSI service account' | Out-Null
             }
             else {
                 Invoke-EAIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, $plainPassword, '/add', '/expires:never', '/passwordchg:no') | Out-Null
@@ -739,7 +732,7 @@ function Render-EAILiteLLMConfiguration {
     }
 
     $content = @"
-# LiteLLM Configuration Template for EnterpriseAI
+# LiteLLM Configuration Template for EnterpriseSI
 # Rendered during install/repair. Do not edit directly on workstations.
 
 general_settings:
@@ -1193,24 +1186,17 @@ function Get-EAIValidationExitCode {
 }
 
 Import-EAIModules -Name @(
-    'EnterpriseAI.Logging',
-    'EnterpriseAI.Config',
-    'EnterpriseAI.Accounts',
-    'EnterpriseAI.Acl',
-    'EnterpriseAI.Services',
-    'EnterpriseAI.Secrets',
-    'EnterpriseAI.Firewall',
-    'EnterpriseAI.Validation'
+    'EnterpriseSI.Logging',
+    'EnterpriseSI.Config',
+    'EnterpriseSI.Validation'
 )
 
-try {
-    if (-not (Test-EAIIsAdministrator)) {
-        Exit-EAIScript -Code $script:ExitCodes.NotElevated -Message 'Install requires elevation.' -Level 'ERROR'
-    }
+if (-not $PSBoundParameters.ContainsKey('ConfigPath') -or [string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Get-EAIDefaultConfigPath
+}
 
-    if (-not (Test-EAIWindowsSupported)) {
-        Exit-EAIScript -Code $script:ExitCodes.UnsupportedOS -Message 'Unsupported operating system. Windows 10 / Server 2019 or newer is required.' -Level 'ERROR'
-    }
+try {
+    Assert-EAIElevation
 
     try {
         $config = Read-EAIConfigFile -ConfigPath $ConfigPath
@@ -1220,175 +1206,57 @@ try {
         exit $script:ExitCodes.InvalidArguments
     }
 
-    Initialize-EAILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Install\install.log')
-    Write-EAIScriptLog -Message 'Starting EnterpriseAI installation.' -Level 'INFO'
+    Initialize-EAILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Repair\health.log')
 
-    if (-not (Test-EAIPackageIntegrity)) {
-        Exit-EAIScript -Code $script:ExitCodes.DependencyFailed -Message 'Package integrity verification failed.' -Level 'ERROR'
+    $checks = New-Object System.Collections.Generic.List[object]
+
+    foreach ($serviceName in @($config.OllamaServiceName, $config.LiteLLMServiceName)) {
+        $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        $checks.Add([pscustomobject]@{
+            Name    = $serviceName + 'Running'
+            Status  = if ($service -and $service.Status -eq 'Running') { 'Healthy' } else { 'Degraded' }
+            Details = if ($service) { $service.Status.ToString() } else { 'Missing' }
+        })
     }
 
-    $installDirectories = @(
-        $config.InstallRoot,
-        (Join-Path -Path $config.InstallRoot -ChildPath 'bin'),
-        (Join-Path -Path $config.InstallRoot -ChildPath 'ollama'),
-        (Join-Path -Path $config.InstallRoot -ChildPath 'litellm'),
-        (Join-Path -Path $config.InstallRoot -ChildPath 'python'),
-        (Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper')
-    )
-    $programDataDirectories = @(
-        $config.ProgramDataRoot,
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'LiteLLM'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Ollama'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Models'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Secrets'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'State'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Validation'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Install'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Repair'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Uninstall'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\LiteLLM'),
-        (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Ollama')
-    )
+    $litePing = Invoke-EAIHttpProbe -Uri ($config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
+    $checks.Add([pscustomobject]@{
+        Name    = 'LiteLLMEndpointResponse'
+        Status  = if ($litePing.StatusCode -in @(200, 401)) { 'Healthy' } else { 'Degraded' }
+        Details = 'HTTP ' + $litePing.StatusCode
+    })
 
-    foreach ($directory in ($installDirectories + $programDataDirectories)) {
-        if ($PSCmdlet.ShouldProcess($directory, 'Ensure directory exists')) {
-            Ensure-EAIDirectory -Path $directory
-        }
+    $liteUnauth = Invoke-EAIHttpProbe -Uri ($config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
+    $checks.Add([pscustomobject]@{
+        Name    = 'LiteLLMRejectsUnauthenticated'
+        Status  = if ($liteUnauth.StatusCode -eq 401) { 'Healthy' } else { 'Degraded' }
+        Details = 'HTTP ' + $liteUnauth.StatusCode
+    })
+
+    $ollamaPing = Invoke-EAIHttpProbe -Uri ($config.OllamaEndpoint.TrimEnd('/') + '/api/tags')
+    $checks.Add([pscustomobject]@{
+        Name    = 'OllamaLocalReachable'
+        Status  = if ($ollamaPing.StatusCode -in @(200, 404)) { 'Healthy' } else { 'Degraded' }
+        Details = 'HTTP ' + $ollamaPing.StatusCode
+    })
+
+    $overall = if ($checks | Where-Object { $_.Status -ne 'Healthy' }) { 'Degraded' } else { 'Healthy' }
+    $output = [pscustomobject]@{
+        Timestamp     = (Get-Date).ToString('o')
+        OverallStatus = $overall
+        Checks        = $checks
     }
 
-    $packageRoot = Get-EAIPackageRoot
-    $vendorMappings = @(
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\ollama'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'ollama') },
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\litellm'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'litellm') },
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\python'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'python') },
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\service-wrapper'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper') }
-    )
-
-    foreach ($mapping in $vendorMappings) {
-        if ($PSCmdlet.ShouldProcess($mapping.Destination, 'Stage vendor runtime payload')) {
-            Copy-EAIVendorPayload -Source $mapping.Source -Destination $mapping.Destination
-        }
+    Write-Output $output
+    if ($overall -eq 'Healthy') {
+        exit $script:ExitCodes.Success
     }
 
-    $versionPath = Join-Path -Path $config.InstallRoot -ChildPath 'VERSION'
-    if ($PSCmdlet.ShouldProcess($versionPath, 'Write package version file')) {
-        Set-Content -Path $versionPath -Value (Get-EAIPackageVersion) -Encoding ASCII -Force
-    }
-
-    try {
-        if ($PSCmdlet.ShouldProcess($config.ServiceAccountName, 'Create or repair service account')) {
-            Ensure-EAIServiceAccount -Name $config.ServiceAccountName -Password $ServiceAccountPassword -ProgramDataRoot $config.ProgramDataRoot
-        }
-    }
-    catch {
-        Exit-EAIScript -Code $script:ExitCodes.ServiceAccountFailed -Message ('Service account operation failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
-    }
-
-    try {
-        if ($PSCmdlet.ShouldProcess($config.ProgramDataRoot, 'Apply filesystem ACLs')) {
-            Set-EAIAcls -Config $config
-        }
-    }
-    catch {
-        Exit-EAIScript -Code $script:ExitCodes.AclFailed -Message ('ACL application failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
-    }
-
-    try {
-        if ($PSCmdlet.ShouldProcess((Join-Path -Path $config.ProgramDataRoot -ChildPath 'Secrets'), 'Write LiteLLM API key secret')) {
-            Set-EAILiteLLMApiKeySecret -Config $config -LiteLLMApiKey $LiteLLMApiKey
-        }
-    }
-    catch {
-        Exit-EAIScript -Code $script:ExitCodes.Failure -Message ('LiteLLM secret operation failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
-    }
-
-    $ollamaEnvPath = $null
-    $litellmConfigPath = $null
-    if ($PSCmdlet.ShouldProcess((Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config'), 'Render runtime configuration files')) {
-        $ollamaEnvPath = Render-EAIOllamaEnvironment -Config $config
-        $litellmConfigPath = Render-EAILiteLLMConfiguration -Config $config
-    }
-
-    try {
-        $ollamaExe = Get-EAIOllamaExecutablePath -Config $config
-        $pythonExe = Get-EAIPythonExecutablePath -Config $config
-        $secretPath = Get-EAILiteLLMSecretPath -Config $config
-        $liteEnv = @{
-            LITELLM_MASTER_KEY = if (Test-Path -LiteralPath $secretPath) { (Get-Content -Path $secretPath -Raw).Trim() } else { '' }
-            OLLAMA_ENDPOINT    = $config.OllamaEndpoint
-            PYTHONPATH         = (Join-Path -Path $config.InstallRoot -ChildPath 'litellm')
-        }
-        $ollamaEnv = @{}
-        if ($ollamaEnvPath -and (Test-Path -LiteralPath $ollamaEnvPath)) {
-            foreach ($line in (Get-Content -Path $ollamaEnvPath)) {
-                if (-not [string]::IsNullOrWhiteSpace($line) -and -not $line.Trim().StartsWith('#') -and $line.Contains('=')) {
-                    $key, $value = $line.Split('=', 2)
-                    $ollamaEnv[$key] = $value
-                }
-            }
-        }
-
-        if ($PSCmdlet.ShouldProcess($config.OllamaServiceName, 'Create or update Ollama service')) {
-            Ensure-EAIWindowsService -Config $config -Name $config.OllamaServiceName -Executable $ollamaExe -Arguments 'serve' -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Ollama') -Description 'EnterpriseAI local Ollama runtime.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Ollama\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Ollama\stderr.log') -Environment $ollamaEnv -Password $ServiceAccountPassword
-        }
-
-        $liteUri = [Uri]$config.LiteLLMEndpoint
-        $liteArguments = ('-m litellm --config "{0}" --host {1} --port {2}' -f $litellmConfigPath, $liteUri.Host, $liteUri.Port)
-        if ($PSCmdlet.ShouldProcess($config.LiteLLMServiceName, 'Create or update LiteLLM service')) {
-            Ensure-EAIWindowsService -Config $config -Name $config.LiteLLMServiceName -Executable $pythonExe -Arguments $liteArguments -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'LiteLLM') -Description 'EnterpriseAI LiteLLM gateway service.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\LiteLLM\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\LiteLLM\stderr.log') -Environment $liteEnv -Password $ServiceAccountPassword
-        }
-
-        if ($PSCmdlet.ShouldProcess($config.OllamaServiceName, 'Configure service recovery')) {
-            Set-EAIServiceRecovery -Name $config.OllamaServiceName
-        }
-        if ($PSCmdlet.ShouldProcess($config.LiteLLMServiceName, 'Configure service recovery')) {
-            Set-EAIServiceRecovery -Name $config.LiteLLMServiceName
-        }
-    }
-    catch {
-        Exit-EAIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service configuration failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
-    }
-
-    try {
-        if ($PSCmdlet.ShouldProcess($config.FirewallRulePrefix, 'Create firewall rules')) {
-            Set-EAIFirewallRules -Config $config
-        }
-    }
-    catch {
-        Exit-EAIScript -Code $script:ExitCodes.FirewallFailed -Message ('Firewall configuration failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
-    }
-
-    try {
-        if ($PSCmdlet.ShouldProcess($config.OllamaServiceName, 'Start Ollama service')) {
-            Start-EAIServiceSafe -Name $config.OllamaServiceName
-        }
-        if ($PSCmdlet.ShouldProcess($config.LiteLLMServiceName, 'Start LiteLLM service')) {
-            Start-EAIServiceSafe -Name $config.LiteLLMServiceName
-        }
-    }
-    catch {
-        Exit-EAIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service start failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
-    }
-
-    $validationResults = Invoke-EAIValidationSuite -Config $config -PersistReport
-    if ($validationResults | Where-Object { $_.Status -eq 'FAIL' }) {
-        Write-EAIScriptLog -Message 'Post-install validation reported failures.' -Level 'ERROR'
-        $validationResults | ConvertTo-Json -Depth 6 | Write-Verbose
-        Exit-EAIScript -Code $script:ExitCodes.ValidationFailed -Message 'Installation validation failed.' -Level 'ERROR'
-    }
-
-    if ($PSCmdlet.ShouldProcess($config.RegistryKey, 'Write registry package state')) {
-        Write-EAIRegistryState -Config $config -ConfigPath $ConfigPath
-    }
-
-    Write-EAIScriptLog -Message 'EnterpriseAI installation completed successfully.' -Level 'INFO'
-    exit $script:ExitCodes.Success
+    exit $script:ExitCodes.ValidationFailed
 }
 catch {
     if ($script:LogPath) {
-        Write-EAIScriptLog -Message ('Unhandled install error: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Write-EAIScriptLog -Message ('Unhandled health check error: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
     else {
         Write-Error $_.Exception.Message

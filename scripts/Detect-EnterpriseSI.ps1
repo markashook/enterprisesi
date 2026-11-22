@@ -6,13 +6,13 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $packageRoot = Split-Path -Path $PSScriptRoot -Parent
-$configPath = Join-Path -Path $packageRoot -ChildPath 'config\enterpriseai.package.json'
+$configPath = Join-Path -Path $packageRoot -ChildPath 'config\enterprisesi.package.json'
 $versionPath = Join-Path -Path $packageRoot -ChildPath 'VERSION'
-$registryKey = 'HKLM:\Software\EnterpriseAI\LocalRuntimeGateway'
-$installRoot = 'C:\Program Files\EnterpriseAI'
-$programDataRoot = 'C:\ProgramData\EnterpriseAI'
-$ollamaService = 'EnterpriseAI-Ollama'
-$litellmService = 'EnterpriseAI-LiteLLM'
+$registryKey = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+$installRoot = 'C:\Program Files\EnterpriseSI'
+$programDataRoot = 'C:\ProgramData\EnterpriseSI'
+$ollamaService = 'EnterpriseSI-Ollama'
+$litellmService = 'EnterpriseSI-LiteLLM'
 
 try {
     if (Test-Path -LiteralPath $configPath) {

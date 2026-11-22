@@ -74,15 +74,15 @@ function New-EAIOllamaService {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceName = 'EnterpriseAI-Ollama',
+        [string]$ServiceName = 'EnterpriseSI-Ollama',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ExecutablePath = 'C:\Program Files\EnterpriseAI\Runtime\ollama.exe',
+        [string]$ExecutablePath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI',
+        [string]$ServiceAccountName = 'svc_EnterpriseSI',
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNull()]
@@ -96,7 +96,7 @@ function New-EAIOllamaService {
     # TODO: Verify the exact Ollama Windows service command line for the packaged runtime version.
     $binaryPath = ('"{0}" serve' -f $ExecutablePath)
     $credential = Get-EAIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
-    New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseAI local Ollama backend bound to 127.0.0.2:11434' -StartupType Automatic
+    New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseSI local Ollama backend bound to 127.0.0.2:11434' -StartupType Automatic
     Set-EAIServiceRecovery -ServiceName $ServiceName | Out-Null
     return Get-EAIServiceDefinition -ServiceName $ServiceName
 }
@@ -106,19 +106,19 @@ function New-EAILiteLLMService {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceName = 'EnterpriseAI-LiteLLM',
+        [string]$ServiceName = 'EnterpriseSI-LiteLLM',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$PythonPath = 'C:\Program Files\EnterpriseAI\Python\python.exe',
+        [string]$PythonPath = 'C:\Program Files\EnterpriseSI\Python\python.exe',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI',
+        [string]$ServiceAccountName = 'svc_EnterpriseSI',
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNull()]
@@ -133,7 +133,7 @@ function New-EAILiteLLMService {
     # TODO: Verify the exact LiteLLM proxy startup command for the packaged Windows runtime.
     $binaryPath = ('"{0}" -m litellm.proxy --config "{1}" --host 127.0.0.1 --port 4000' -f $PythonPath, $configPath)
     $credential = Get-EAIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
-    New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseAI LiteLLM gateway bound to 127.0.0.1:4000' -StartupType Automatic
+    New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseSI LiteLLM gateway bound to 127.0.0.1:4000' -StartupType Automatic
     Set-EAIServiceRecovery -ServiceName $ServiceName | Out-Null
     return Get-EAIServiceDefinition -ServiceName $ServiceName
 }
@@ -245,23 +245,23 @@ function Repair-EAIServices {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI',
+        [string]$ServiceAccountName = 'svc_EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$InstallRoot = 'C:\Program Files\EnterpriseAI',
+        [string]$InstallRoot = 'C:\Program Files\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$OllamaServiceName = 'EnterpriseAI-Ollama',
+        [string]$OllamaServiceName = 'EnterpriseSI-Ollama',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$LiteLLMServiceName = 'EnterpriseAI-LiteLLM'
+        [string]$LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
     )
 
     $ollamaPath = Join-Path -Path $InstallRoot -ChildPath 'Runtime\ollama.exe'

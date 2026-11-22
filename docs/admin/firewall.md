@@ -1,18 +1,22 @@
 # Firewall Behavior and Limitations
 
+This guide applies to the native Windows-service package. WSL2 containers use
+the [separate network boundaries](../../deployments/wsl2/README.md#models-configuration-and-network-boundaries)
+and do not install these Windows firewall rules.
+
 ## Overview
 
-The EnterpriseAI package creates Windows Firewall rules to provide defense-in-depth for the local AI runtime. All package-owned rules use the prefix `EnterpriseAI-`.
+The EnterpriseSI package creates Windows Firewall rules to provide defense-in-depth for local language model runtimes. All package-owned rules use the prefix `EnterpriseSI-`.
 
 ## Rules Created
 
 | Rule Name | Direction | Action | Port/Target |
 |-----------|-----------|--------|------------|
-| `EnterpriseAI-LiteLLM-Inbound-Block-NonLoopback` | Inbound | Block | TCP 4000 from non-loopback |
-| `EnterpriseAI-LiteLLM-Inbound-Allow-Loopback` | Inbound | Allow | TCP 4000 from 127.0.0.1 |
-| `EnterpriseAI-Ollama-Inbound-Block-NonLoopback` | Inbound | Block | TCP 11434 from non-loopback |
-| `EnterpriseAI-Ollama-Inbound-Allow-Loopback` | Inbound | Allow | TCP 11434 from 127.0.0.2 |
-| `EnterpriseAI-Ollama-Outbound-Block-Internet` | Outbound | Block | TCP 80/443 to Internet |
+| `EnterpriseSI-LiteLLM-Inbound-Block-NonLoopback` | Inbound | Block | TCP 4000 from non-loopback |
+| `EnterpriseSI-LiteLLM-Inbound-Allow-Loopback` | Inbound | Allow | TCP 4000 from 127.0.0.1 |
+| `EnterpriseSI-Ollama-Inbound-Block-NonLoopback` | Inbound | Block | TCP 11434 from non-loopback |
+| `EnterpriseSI-Ollama-Inbound-Allow-Loopback` | Inbound | Allow | TCP 11434 from 127.0.0.2 |
+| `EnterpriseSI-Ollama-Outbound-Block-Internet` | Outbound | Block | TCP 80/443 to Internet |
 
 ## Primary Protection: Loopback Binding
 
@@ -41,7 +45,7 @@ Because of these limitations:
 
 ## Uninstall Behavior
 
-During uninstall, **only** rules with the prefix `EnterpriseAI-` are removed. Unrelated firewall rules are never modified.
+During uninstall, **only** rules with the prefix `EnterpriseSI-` are removed. Unrelated firewall rules are never modified.
 
 ## If Runtime Model Pulls Are Enabled
 
@@ -50,11 +54,11 @@ If `RuntimeModelPullsEnabled` is set to `true` (not recommended), the outbound b
 ## Verifying Firewall Rules
 
 ```powershell
-Get-NetFirewallRule -Name 'EnterpriseAI-*' | Format-Table -AutoSize
+Get-NetFirewallRule -Name 'EnterpriseSI-*' | Format-Table -AutoSize
 ```
 
 To run the full validation including firewall checks:
 
 ```powershell
-.\scripts\Test-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+.\scripts\Test-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 ```

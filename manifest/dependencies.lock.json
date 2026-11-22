@@ -1,5 +1,5 @@
 {
-  "_comment": "Pinned dependency versions and SHA256 hashes for EnterpriseAI package. All values must be set before creating a release. Do not use PLACEHOLDER values in release builds.",
+  "_comment": "Pinned dependency versions and SHA256 hashes for EnterpriseSI package. All values must be set before creating a release. Do not use PLACEHOLDER values in release builds.",
   "SchemaVersion": "1.0",
   "GeneratedOn": "PLACEHOLDER",
   "Dependencies": {

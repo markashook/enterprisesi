@@ -69,7 +69,7 @@ function Set-EAILsaRight {
         [string]$Right
     )
 
-    $workingDirectory = Join-Path -Path ${env:ProgramData} -ChildPath 'EnterpriseAI\Temp'
+    $workingDirectory = Join-Path -Path ${env:ProgramData} -ChildPath 'EnterpriseSI\Temp'
     if (-not (Test-Path -LiteralPath $workingDirectory -PathType Container)) {
         New-Item -Path $workingDirectory -ItemType Directory -Force | Out-Null
     }
@@ -121,7 +121,7 @@ function Test-EAIServiceAccountExists {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI'
+        [string]$AccountName = 'svc_EnterpriseSI'
     )
 
     return ($null -ne (Get-EAILocalUserObject -AccountName $AccountName))
@@ -132,7 +132,7 @@ function New-EAIServiceAccount {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI',
+        [string]$AccountName = 'svc_EnterpriseSI',
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNull()]
@@ -140,7 +140,7 @@ function New-EAIServiceAccount {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Description = 'EnterpriseAI local runtime service account'
+        [string]$Description = 'EnterpriseSI local runtime service account'
     )
 
     if (Test-EAIServiceAccountExists -AccountName $AccountName) {
@@ -176,7 +176,7 @@ function Repair-EAIServiceAccount {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI',
+        [string]$AccountName = 'svc_EnterpriseSI',
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNull()]
@@ -188,7 +188,7 @@ function Repair-EAIServiceAccount {
     }
 
     if (Get-Command -Name Set-LocalUser -ErrorAction SilentlyContinue) {
-        Set-LocalUser -Name $AccountName -PasswordNeverExpires $true -UserMayChangePassword $false -Description 'EnterpriseAI local runtime service account' -ErrorAction Stop
+        Set-LocalUser -Name $AccountName -PasswordNeverExpires $true -UserMayChangePassword $false -Description 'EnterpriseSI local runtime service account' -ErrorAction Stop
         Enable-LocalUser -Name $AccountName -ErrorAction SilentlyContinue
     }
 
@@ -202,7 +202,7 @@ function Grant-EAIServiceAccountLsaRight {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI'
+        [string]$AccountName = 'svc_EnterpriseSI'
     )
 
     if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {
@@ -217,7 +217,7 @@ function Deny-EAIServiceAccountInteractiveLogon {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI'
+        [string]$AccountName = 'svc_EnterpriseSI'
     )
 
     foreach ($right in $script:EAIInteractiveDenyRights) {
@@ -235,7 +235,7 @@ function Disable-EAIServiceAccount {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI'
+        [string]$AccountName = 'svc_EnterpriseSI'
     )
 
     if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {
@@ -260,7 +260,7 @@ function Test-EAIServiceAccountIsNonAdmin {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$AccountName = 'svc_EnterpriseAI'
+        [string]$AccountName = 'svc_EnterpriseSI'
     )
 
     if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {

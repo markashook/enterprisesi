@@ -8,7 +8,7 @@
 
 ## Reporting a Vulnerability
 
-To report a security vulnerability in EnterpriseAI Local Runtime and Gateway, please do **not** open a public GitHub issue.
+To report a security vulnerability in EnterpriseSI Local Runtime and Gateway, please do **not** open a public GitHub issue.
 
 Instead, contact the repository maintainers privately through the GitHub Security Advisory feature:
 1. Go to the repository **Security** tab.
@@ -18,6 +18,13 @@ Instead, contact the repository maintainers privately through the GitHub Securit
 We aim to acknowledge reports within 5 business days and provide a resolution timeline within 30 business days depending on severity.
 
 ## Security Assumptions and Scope
+
+The assumptions below describe the native Windows-service package. The separate
+[WSL2 lab deployment](deployments/wsl2/README.md) publishes only loopback WebUI and
+gateway ports and keeps runtime Ollama on an internal container network. It uses
+online model provisioning, `.env` credentials, and trusted container-engine access;
+it does not inherit Windows service-account/ACL or offline-install guarantees.
+Its backend is `ollama:11434` inside the container network, not a host listener.
 
 This package is designed for deployment on enterprise-managed Windows workstations. Key security assumptions:
 

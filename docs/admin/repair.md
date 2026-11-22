@@ -1,5 +1,9 @@
 # Repair Guide
 
+This operation manages native Windows services only. For the WSL2 stack,
+inspect container logs and rerun the appropriate
+[container helper](../../deployments/wsl2/README.md); do not run this repair script.
+
 The repair operation restores a degraded installation to a known-good state without a full reinstall.
 
 ## When to Repair
@@ -13,13 +17,13 @@ The repair operation restores a degraded installation to a known-good state with
 ## MECM/SCCM Repair Command
 
 ```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 ```
 
 ## Manual Repair
 
 ```powershell
-.\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json -Verbose
+.\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json -Verbose
 ```
 
 ## What Repair Does
@@ -41,4 +45,4 @@ Repair is safe to run multiple times. Running repair on a healthy installation h
 
 ## Log File
 
-Repair log: `C:\ProgramData\EnterpriseAI\Logs\Repair\repair.log`
+Repair log: `C:\ProgramData\EnterpriseSI\Logs\Repair\repair.log`

@@ -2,7 +2,12 @@
 
 ## Scope
 
-This threat model covers the workstation-local EnterpriseAI Local Runtime and Gateway package. Enterprise-level network controls are out of scope.
+This threat model covers the workstation-local EnterpriseSI Local Runtime and Gateway package. Enterprise-level network controls are out of scope.
+
+Specifically, the mitigations below describe the native Windows-service package.
+The [WSL2 lab deployment](../../deployments/wsl2/README.md) uses trusted engine
+access, `.env` secrets, private runtime networking, and online model provisioning;
+it does not inherit these Windows ACL/service-account or offline guarantees.
 
 **Important:** Local administrators can bypass all workstation-local controls described below.
 
@@ -10,12 +15,12 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 
 | Asset | Sensitivity | Location |
 |-------|-------------|----------|
-| LiteLLM API key | High | `C:\ProgramData\EnterpriseAI\Secrets\litellm.key` |
-| Model content | Medium | `C:\ProgramData\EnterpriseAI\Models` |
-| LiteLLM config | Medium | `C:\ProgramData\EnterpriseAI\Config\litellm.config.yaml` |
-| Ollama config | Medium | `C:\ProgramData\EnterpriseAI\Config\ollama.env` |
+| LiteLLM API key | High | `C:\ProgramData\EnterpriseSI\Secrets\litellm.key` |
+| Model content | Medium | `C:\ProgramData\EnterpriseSI\Models` |
+| LiteLLM config | Medium | `C:\ProgramData\EnterpriseSI\Config\litellm.config.yaml` |
+| Ollama config | Medium | `C:\ProgramData\EnterpriseSI\Config\ollama.env` |
 | Service account credentials | High | Windows SAM / LSA |
-| AI inference capability | Medium | Both services |
+| language model inference capability | Medium | Both services |
 
 ## Threat Scenarios
 
@@ -30,7 +35,7 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 
 **Residual Risk:** Any process running on the workstation can connect to 127.0.0.2:11434. A motivated user can discover the Ollama endpoint. Local administrators can disable firewall rules. Windows Firewall loopback enforcement has limitations.
 
-**Validation:** Test-EnterpriseAI checks that Ollama does not bind to a LAN address.
+**Validation:** Test-EnterpriseSI checks that Ollama does not bind to a LAN address.
 
 ---
 
@@ -39,7 +44,7 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 **Threat:** A user loads an unapproved model by copying files into the model directory or through an API call.
 
 **Mitigations:**
-- ACLs restrict write access to `C:\ProgramData\EnterpriseAI\Models` (users cannot write)
+- ACLs restrict write access to `C:\ProgramData\EnterpriseSI\Models` (users cannot write)
 - LiteLLM only exposes approved model aliases; arbitrary model names are rejected
 - RuntimeModelPullsEnabled defaults to false
 
@@ -65,7 +70,7 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 **Threat:** The LiteLLM API key is read by an unauthorized user or appears in logs.
 
 **Mitigations:**
-- Key stored in `C:\ProgramData\EnterpriseAI\Secrets\litellm.key` with restrictive ACL
+- Key stored in `C:\ProgramData\EnterpriseSI\Secrets\litellm.key` with restrictive ACL
 - Users have no read access to the Secrets directory
 - Scripts and health checks never print or log the API key
 - No plaintext key in any committed file
@@ -89,7 +94,7 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 
 ### 6. Service Account Misuse
 
-**Threat:** The `svc_EnterpriseAI` account is used to escalate privileges or access other system resources.
+**Threat:** The `svc_EnterpriseSI` account is used to escalate privileges or access other system resources.
 
 **Mitigations:**
 - Account is non-admin
@@ -106,7 +111,7 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 **Threat:** A user exploits a vulnerability in Ollama or LiteLLM to escalate to the service account or SYSTEM.
 
 **Mitigations:**
-- Services run under non-admin `svc_EnterpriseAI`
+- Services run under non-admin `svc_EnterpriseSI`
 - Services bind only to loopback (reduces attack surface from network)
 - ACLs prevent users from modifying service binaries
 
@@ -116,7 +121,7 @@ This threat model covers the workstation-local EnterpriseAI Local Runtime and Ga
 
 ### 8. Accidental LAN Exposure
 
-**Threat:** A misconfiguration causes LiteLLM or Ollama to bind to a LAN-accessible address, exposing AI capabilities to the network.
+**Threat:** A misconfiguration causes LiteLLM or Ollama to bind to a LAN-accessible address, exposing language model capabilities to the network.
 
 **Mitigations:**
 - Default configuration explicitly uses loopback-only addresses

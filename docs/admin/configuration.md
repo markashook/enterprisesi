@@ -1,24 +1,29 @@
 # Configuration Reference
 
+This reference covers the native Windows package. The separate
+[WSL2 stack](../../deployments/wsl2/README.md) uses `.env`, Compose resource limits,
+and a model-init-generated LiteLLM configuration; it does not use these registry
+settings or Windows configuration templates.
+
 ## Package Configuration
 
-The primary configuration file is `config/enterpriseai.package.json`.
+The primary configuration file is `config/enterprisesi.package.json`.
 
 | Field | Default | Description |
 |-------|---------|-------------|
-| `PackageName` | EnterpriseAI Local Runtime and Gateway | Display name |
-| `PackageShortName` | EnterpriseAI | Short name used in paths |
-| `InstallRoot` | `C:\Program Files\EnterpriseAI` | Installation directory |
-| `ProgramDataRoot` | `C:\ProgramData\EnterpriseAI` | Data directory |
-| `ServiceAccountName` | `svc_EnterpriseAI` | Local service account name |
-| `OllamaServiceName` | `EnterpriseAI-Ollama` | Ollama Windows service name |
-| `LiteLLMServiceName` | `EnterpriseAI-LiteLLM` | LiteLLM Windows service name |
+| `PackageName` | EnterpriseSI Local Runtime and Gateway | Display name |
+| `PackageShortName` | EnterpriseSI | Short name used in paths |
+| `InstallRoot` | `C:\Program Files\EnterpriseSI` | Installation directory |
+| `ProgramDataRoot` | `C:\ProgramData\EnterpriseSI` | Data directory |
+| `ServiceAccountName` | `svc_EnterpriseSI` | Local service account name |
+| `OllamaServiceName` | `EnterpriseSI-Ollama` | Ollama Windows service name |
+| `LiteLLMServiceName` | `EnterpriseSI-LiteLLM` | LiteLLM Windows service name |
 | `OllamaEndpoint` | `http://127.0.0.2:11434` | Ollama binding (loopback only) |
 | `LiteLLMEndpoint` | `http://127.0.0.1:4000` | LiteLLM binding (loopback only) |
 | `RuntimeModelPullsEnabled` | `false` | Allow runtime model pulls (must remain false in production) |
 | `ApprovedModelRegistryUrl` | `` | Required if RuntimeModelPullsEnabled=true |
 | `RequireLiteLLMApiKey` | `true` | Require API key for all LiteLLM requests |
-| `FirewallRulePrefix` | `EnterpriseAI-` | Prefix for all package firewall rules |
+| `FirewallRulePrefix` | `EnterpriseSI-` | Prefix for all package firewall rules |
 | `PreserveProgramDataOnUninstall` | `true` | Keep ProgramData on uninstall |
 | `DisableServiceAccountOnUninstall` | `true` | Disable (not delete) service account on uninstall |
 | `RemoveServiceAccountOnUninstall` | `false` | Remove service account on uninstall |
@@ -37,7 +42,7 @@ The following values **must not** be changed in production deployments:
 The active LiteLLM configuration is rendered from `config/litellm.config.template.yaml` during install/repair and placed at:
 
 ```
-C:\ProgramData\EnterpriseAI\Config\litellm.config.yaml
+C:\ProgramData\EnterpriseSI\Config\litellm.config.yaml
 ```
 
 Do not edit the active config file directly; edit the template and run repair.
@@ -47,7 +52,7 @@ Do not edit the active config file directly; edit the template and run repair.
 Ollama environment variables are rendered from `config/ollama.env.template` during install/repair and placed at:
 
 ```
-C:\ProgramData\EnterpriseAI\Config\ollama.env
+C:\ProgramData\EnterpriseSI\Config\ollama.env
 ```
 
 ## Approved Models
@@ -59,10 +64,10 @@ The approved model list is defined in `config/approved-models.example.json`. Cop
 The LiteLLM API key is stored at:
 
 ```
-C:\ProgramData\EnterpriseAI\Secrets\litellm.key
+C:\ProgramData\EnterpriseSI\Secrets\litellm.key
 ```
 
-This file is protected by filesystem ACLs. Only `SYSTEM`, `Administrators`, and `svc_EnterpriseAI` have read access. Normal users have no access.
+This file is protected by filesystem ACLs. Only `SYSTEM`, `Administrators`, and `svc_EnterpriseSI` have read access. Normal users have no access.
 
 **Never commit the API key to source control.**
 
@@ -70,7 +75,7 @@ This file is protected by filesystem ACLs. Only `SYSTEM`, `Administrators`, and 
 
 Package state is written to:
 ```
-HKLM:\Software\EnterpriseAI\LocalRuntimeGateway
+HKLM:\Software\EnterpriseSI\LocalRuntimeGateway
 ```
 
 Values:
