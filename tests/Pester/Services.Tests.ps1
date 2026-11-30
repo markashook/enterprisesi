@@ -32,6 +32,10 @@ Describe 'Services - Module' {
         Get-Command -Name New-EAILiteLLMService -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
+    It 'New-EAIRuntimeService function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name New-EAIRuntimeService -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    }
+
     It 'Set-EAIServiceRecovery function exists' -Skip:(!(Test-Path $script:ModulePath)) {
         Get-Command -Name Set-EAIServiceRecovery -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
@@ -72,5 +76,17 @@ Describe 'Services - Config values' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.LiteLLMServiceName | Should -Be 'EnterpriseSI-LiteLLM'
+    }
+
+    It 'Config RuntimeServiceName is EnterpriseSI-Runtime' {
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
+        $config = Get-Content $configPath -Raw | ConvertFrom-Json
+        $config.RuntimeServiceName | Should -Be 'EnterpriseSI-Runtime'
+    }
+
+    It 'Runtime authorized group is configured' {
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
+        $config = Get-Content $configPath -Raw | ConvertFrom-Json
+        $config.RuntimeAuthorizedGroup | Should -Be 'EnterpriseSI-Runtime-Users'
     }
 }

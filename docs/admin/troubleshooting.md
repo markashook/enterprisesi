@@ -1,15 +1,12 @@
 # Troubleshooting Guide
 
-The commands below target native Windows services. For WSL2 containers, use the
-[container diagnostics](../../deployments/wsl2/README.md#validate-troubleshoot-and-stop):
-inspect Compose health and model-init logs, verify the selected runtime's GPU
-configuration, and test a gateway chat. Windows service validation does not
-validate the container deployment.
+The commands below target the MECM WSLC runtime. Developer deployments under
+`deployments/wsl2/` and `deployments/wslc/` are separate and use different engines.
 
 ## Checking Service Status
 
 ```powershell
-Get-Service -Name 'EnterpriseSI-Ollama', 'EnterpriseSI-LiteLLM' | Format-Table -AutoSize
+Get-Service -Name 'EnterpriseSI-Runtime' | Format-Table -AutoSize
 ```
 
 ## Running Validation

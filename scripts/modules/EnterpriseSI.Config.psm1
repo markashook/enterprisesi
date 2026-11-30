@@ -7,6 +7,18 @@ $script:EAIRequiredConfigFields = @(
     'InstallRoot',
     'ProgramDataRoot',
     'ServiceAccountName',
+    'RuntimeServiceName',
+    'RuntimePipeName',
+    'RuntimeHTTPPort',
+    'WslDistroName',
+    'WSLCNetworkName',
+    'RuntimeAuthorizedGroup',
+    'OllamaImageReference',
+    'LiteLLMImageReference',
+    'WslInstallerRelativePath',
+    'UbuntuRootfsRelativePath',
+    'OllamaImageTarRelativePath',
+    'LiteLLMImageTarRelativePath',
     'OllamaServiceName',
     'LiteLLMServiceName',
     'OllamaEndpoint',
@@ -88,11 +100,6 @@ function Test-EAIConfigValid {
         return $false
     }
 
-    if (-not (Test-EAILoopbackUri -UriString ([string]$Config.OllamaEndpoint))) {
-        Write-Verbose 'OllamaEndpoint must be loopback-only.'
-        return $false
-    }
-
     if (-not (Test-EAILoopbackUri -UriString ([string]$Config.LiteLLMEndpoint))) {
         Write-Verbose 'LiteLLMEndpoint must be loopback-only.'
         return $false
@@ -133,4 +140,43 @@ function Read-EAIPackageConfig {
     return $config
 }
 
-Export-ModuleMember -Function Get-EAIConfigPath, Read-EAIPackageConfig, Test-EAIConfigValid
+function Write-EAIRuntimeBrokerConfig {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNull()]
+        [psobject]$Config,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ProgramDataRoot
+    )
+
+    $configDirectory = Join-Path -Path $ProgramDataRoot -ChildPath 'Config'
+    if (-not (Test-Path -LiteralPath $configDirectory -PathType Container)) {
+        New-Item -Path $configDirectory -ItemType Directory -Force | Out-Null
+    }
+
+    $runtimeConfig = [ordered]@{
+        distro_name = [string]$Config.WslDistroName
+        runtime_root = [string]$Config.ProgramDataRoot
+        wslc_path = 'C:\Program Files\WSL\wslc.exe'
+        pipe_name = [string]$Config.RuntimePipeName
+        network_name = [string]$Config.WSLCNetworkName
+        ubuntu_rootfs_path = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.UbuntuRootfsRelativePath))
+        ollama_image_tar = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.OllamaImageTarRelativePath))
+        litellm_image_tar = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.LiteLLMImageTarRelativePath))
+        ollama_container = [string]$Config.OllamaServiceName
+        litellm_container = [string]$Config.LiteLLMServiceName
+        ollama_image = [string]$Config.OllamaImageReference
+        litellm_image = [string]$Config.LiteLLMImageReference
+        authorized_group = [string]$Config.RuntimeAuthorizedGroup
+        monitor_interval_seconds = 5
+    }
+    $path = Join-Path -Path $configDirectory -ChildPath 'runtime-broker.json'
+    $runtimeConfigJson = $runtimeConfig | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText($path, $runtimeConfigJson, [System.Text.UTF8Encoding]::new($false))
+    return $path
+}
+
+Export-ModuleMember -Function Get-EAIConfigPath, Read-EAIPackageConfig, Test-EAIConfigValid, Write-EAIRuntimeBrokerConfig

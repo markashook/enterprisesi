@@ -18,10 +18,7 @@ function Get-EAIFirewallRuleDefinitions {
 
     $rules = @(
         [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to LiteLLM. Loopback binding remains the primary protection.' },
-        [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to LiteLLM.' },
-        [ordered]@{ Name = $Prefix + 'Ollama-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '11434'; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to Ollama. Loopback binding remains the primary protection.' },
-        [ordered]@{ Name = $Prefix + 'Ollama-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '11434'; RemoteAddress = '127.0.0.2'; Description = 'Allow loopback traffic to Ollama.' },
-        [ordered]@{ Name = $Prefix + 'Ollama-Outbound-Block-Internet'; Direction = 'Outbound'; Action = 'Block'; Protocol = 'TCP'; RemotePort = '80,443'; RemoteAddress = 'Any'; Description = 'Block Ollama outbound internet access to prevent arbitrary model pulls.' }
+        [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to LiteLLM.' }
     )
 
     if (-not [string]::IsNullOrWhiteSpace($OllamaProgramPath)) {

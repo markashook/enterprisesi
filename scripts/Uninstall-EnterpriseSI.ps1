@@ -10,7 +10,10 @@ param(
     [switch]$RemoveProgramData,
 
     [Parameter()]
-    [switch]$RemoveServiceAccount
+    [switch]$RemoveServiceAccount,
+
+    [Parameter()]
+    [switch]$RemoveDistro
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,6 +96,7 @@ function Write-EAIScriptLog {
         elseif ($writer.Parameters.ContainsKey('Text')) { $parameters['Text'] = $Message }
 
         if ($writer.Parameters.ContainsKey('Level')) { $parameters['Level'] = $Level }
+        if ($writer.Parameters.ContainsKey('Severity')) { $parameters['Severity'] = $Level }
         if ($writer.Parameters.ContainsKey('Component')) { $parameters['Component'] = $script:ScriptName }
         if ($writer.Parameters.ContainsKey('Path') -and $script:LogPath) { $parameters['Path'] = $script:LogPath }
         if ($writer.Parameters.ContainsKey('LogPath') -and $script:LogPath) { $parameters['LogPath'] = $script:LogPath }
@@ -232,6 +236,12 @@ function Read-EAIConfigFile {
         InstallRoot                     = 'C:\Program Files\EnterpriseSI'
         ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
         ServiceAccountName              = 'svc_EnterpriseSI'
+        RuntimeServiceName              = 'EnterpriseSI-Runtime'
+        RuntimePipeName                 = 'EnterpriseSI-Runtime'
+        RuntimeHTTPPort                 = 4100
+        WslDistroName                   = 'EnterpriseSI'
+        WSLCNetworkName                 = 'EnterpriseSI'
+        RuntimeAuthorizedGroup          = 'EnterpriseSI-Runtime-Users'
         OllamaServiceName               = 'EnterpriseSI-Ollama'
         LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
@@ -250,7 +260,7 @@ function Read-EAIConfigFile {
         }
     }
 
-    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
     foreach ($requiredProperty in $requiredProperties) {
         if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
             throw ('Configuration property is required: {0}' -f $requiredProperty)
@@ -1219,10 +1229,34 @@ try {
 
     $partial = $false
     $steps = @(
-        @{ Action = 'Stop LiteLLM service'; Target = $config.LiteLLMServiceName; Script = { Stop-EAIServiceSafe -Name $config.LiteLLMServiceName } },
-        @{ Action = 'Stop Ollama service'; Target = $config.OllamaServiceName; Script = { Stop-EAIServiceSafe -Name $config.OllamaServiceName } },
-        @{ Action = 'Remove LiteLLM service'; Target = $config.LiteLLMServiceName; Script = { Remove-EAIWindowsService -Config $config -Name $config.LiteLLMServiceName } },
-        @{ Action = 'Remove Ollama service'; Target = $config.OllamaServiceName; Script = { Remove-EAIWindowsService -Config $config -Name $config.OllamaServiceName } },
+        @{ Action = 'Remove WSLC containers and network'; Target = $config.WSLCNetworkName; Script = {
+            $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Runtime.exe'
+            if (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf) {
+                & $runtimeExecutable -config (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json') -request remove
+                if ($LASTEXITCODE -ne 0) { throw 'EnterpriseSI-Runtime failed to remove WSLC containers and network.' }
+            }
+        } },
+        @{ Action = 'Stop runtime service'; Target = $config.RuntimeServiceName; Script = { Stop-EAIServiceSafe -Name $config.RuntimeServiceName } },
+        @{ Action = 'Remove runtime service'; Target = $config.RuntimeServiceName; Script = { Remove-EAIWindowsService -Config $config -Name $config.RuntimeServiceName } },
+        @{ Action = 'Remove native services'; Target = 'EnterpriseSI native services'; Script = {
+            foreach ($nativeServiceName in @($config.OllamaServiceName, $config.LiteLLMServiceName)) {
+                if (Test-EAIServiceExists -Name $nativeServiceName) {
+                    Remove-EAIWindowsService -Config $config -Name $nativeServiceName
+                }
+            }
+        } },
+        @{ Action = 'Remove WSL distro'; Target = $config.WslDistroName; Script = {
+            if ($RemoveDistro) {
+                $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Runtime.exe'
+                if (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf) {
+                    & $runtimeExecutable -config (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json') -request remove-distro
+                    if ($LASTEXITCODE -ne 0) { throw 'EnterpriseSI-Runtime failed to remove the WSL distro.' }
+                }
+            }
+            else {
+                Write-EAIScriptLog -Message 'Preserving WSL distro by default.' -Level 'INFO'
+            }
+        } },
         @{ Action = 'Remove package-owned firewall rules'; Target = $config.FirewallRulePrefix; Script = { Remove-EAIFirewallRulesByPrefix -Prefix $config.FirewallRulePrefix } },
         @{ Action = 'Remove install root'; Target = $config.InstallRoot; Script = { if (Test-Path -LiteralPath $config.InstallRoot) { Remove-Item -Path $config.InstallRoot -Recurse -Force } } },
         @{ Action = 'Remove program data root'; Target = $config.ProgramDataRoot; Script = { if ($RemoveProgramData -and (Test-Path -LiteralPath $config.ProgramDataRoot)) { Remove-Item -Path $config.ProgramDataRoot -Recurse -Force } } },

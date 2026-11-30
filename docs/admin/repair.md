@@ -1,8 +1,8 @@
 # Repair Guide
 
-This operation manages native Windows services only. For the WSL2 stack,
-inspect container logs and rerun the appropriate
-[container helper](../../deployments/wsl2/README.md); do not run this repair script.
+This operation repairs the production MECM WSLC runtime. It recreates the
+service account, runtime service, firewall rules, network, and containers.
+It does not delete models or the distro by default.
 
 The repair operation restores a degraded installation to a known-good state without a full reinstall.
 

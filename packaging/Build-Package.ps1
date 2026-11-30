@@ -27,8 +27,8 @@
 .PARAMETER Version
     Package version string. Defaults to contents of VERSION file.
 
-.PARAMETER SkipVendorCheck
-    Allow building even if vendor directories are empty (for testing; not for release).
+.PARAMETER Release
+    Require every release artifact listed in config/enterprisesi.package.json.
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -43,7 +43,7 @@ param(
     [string]$Version,
 
     [Parameter()]
-    [switch]$SkipVendorCheck
+    [switch]$Release
 )
 
 Set-StrictMode -Version Latest
@@ -63,6 +63,58 @@ function Write-Log {
     Write-Host "[$ts] [$Severity] $Message"
 }
 
+function New-EAIStreamingZip {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$SourceDirectory,
+
+        [Parameter(Mandatory = $true)]
+        [string]$DestinationPath
+    )
+
+    Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem -ErrorAction Stop
+
+    if (Test-Path -LiteralPath $DestinationPath -PathType Leaf) {
+        Remove-Item -LiteralPath $DestinationPath -Force
+    }
+
+    $destinationStream = [System.IO.File]::Open(
+        $DestinationPath,
+        [System.IO.FileMode]::Create,
+        [System.IO.FileAccess]::Write,
+        [System.IO.FileShare]::None
+    )
+    $archive = [System.IO.Compression.ZipArchive]::new(
+        $destinationStream,
+        [System.IO.Compression.ZipArchiveMode]::Create,
+        $false
+    )
+
+    try {
+        $rootPrefix = $SourceDirectory.TrimEnd('\') + '\'
+        foreach ($file in Get-ChildItem -LiteralPath $SourceDirectory -Recurse -File) {
+            $relativePath = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
+            $entry = $archive.CreateEntry(
+                $relativePath,
+                [System.IO.Compression.CompressionLevel]::NoCompression
+            )
+            $sourceStream = [System.IO.File]::OpenRead($file.FullName)
+            $entryStream = $entry.Open()
+            try {
+                $sourceStream.CopyTo($entryStream)
+            }
+            finally {
+                $entryStream.Dispose()
+                $sourceStream.Dispose()
+            }
+        }
+    }
+    finally {
+        $archive.Dispose()
+        $destinationStream.Dispose()
+    }
+}
+
 try {
     # Determine version
     if (-not $Version) {
@@ -75,27 +127,55 @@ try {
     }
     Write-Log "Building package version: $Version"
 
-    # Validate no PLACEHOLDER in lock file
-    $lockFile = Join-Path $RepoRoot 'manifest\dependencies.lock.json'
-    if (Test-Path $lockFile) {
-        $lockContent = Get-Content $lockFile -Raw
-        if ($lockContent -match '"PLACEHOLDER"') {
-            Write-Log "dependencies.lock.json contains PLACEHOLDER values. Update all pinned versions/hashes before building a release." 'ERROR'
-            exit 5
+    $runtimeExecutable = Join-Path $RepoRoot 'vendor\service-wrapper\EnterpriseSI-Runtime.exe'
+    if (-not (Test-Path $runtimeExecutable -PathType Leaf)) {
+        $dependencyScript = Join-Path $PSScriptRoot 'New-DependencyBundle.ps1'
+        & $dependencyScript -OutputPath $RepoRoot
+        if ($LASTEXITCODE -ne 0) {
+            Write-Log "Unable to retrieve/build runtime dependencies." 'ERROR'
+            exit $LASTEXITCODE
         }
     }
 
-    # Check vendor directories (unless skipped)
-    if (-not $SkipVendorCheck) {
-        $vendorDirs = @('ollama', 'litellm', 'python', 'service-wrapper')
-        foreach ($vdir in $vendorDirs) {
-            $vpath = Join-Path $RepoRoot "vendor\$vdir"
-            $items = Get-ChildItem $vpath -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne '.gitkeep' }
-            if (-not $items) {
-                Write-Log "Vendor directory '$vdir' is empty. Run New-DependencyBundle.ps1 first." 'ERROR'
+    if ($Release) {
+        $packageConfig = Get-Content (Join-Path $RepoRoot 'config\enterprisesi.package.json') -Raw | ConvertFrom-Json
+        $missingReleaseArtifact = $false
+        foreach ($propertyName in @(
+            'WslInstallerRelativePath',
+            'UbuntuRootfsRelativePath',
+            'OllamaImageTarRelativePath',
+            'LiteLLMImageTarRelativePath'
+        )) {
+            $relativePath = [string]$packageConfig.$propertyName
+            $artifactPath = Join-Path $RepoRoot ([string]$relativePath)
+            if ([string]::IsNullOrWhiteSpace($relativePath) -or -not (Test-Path $artifactPath -PathType Leaf)) {
+                $missingReleaseArtifact = $true
+            }
+        }
+        if ($missingReleaseArtifact) {
+            $dependencyScript = Join-Path $PSScriptRoot 'New-DependencyBundle.ps1'
+            Write-Log "Missing release artifacts; retrieving pinned build dependencies..."
+            & $dependencyScript -OutputPath $RepoRoot
+            if ($LASTEXITCODE -ne 0) {
+                Write-Log "Unable to retrieve all release artifacts." 'ERROR'
+                exit $LASTEXITCODE
+            }
+        }
+        foreach ($propertyName in @(
+            'WslInstallerRelativePath',
+            'UbuntuRootfsRelativePath',
+            'OllamaImageTarRelativePath',
+            'LiteLLMImageTarRelativePath'
+        )) {
+            $relativePath = [string]$packageConfig.$propertyName
+            $artifactPath = Join-Path $RepoRoot ([string]$relativePath)
+            if (-not (Test-Path $artifactPath -PathType Leaf)) {
+                Write-Log "Release artifact missing after retrieval: $propertyName ($relativePath)" 'ERROR'
                 exit 5
             }
         }
+    } else {
+        Write-Log "Building source/package-development ZIP; use -Release for complete offline production content."
     }
 
     # Prepare staging directory
@@ -148,7 +228,7 @@ try {
 
     Write-Log "Creating ZIP: $zipPath"
     if ($PSCmdlet.ShouldProcess($zipPath, "Create ZIP archive")) {
-        Compress-Archive -Path $packageDir -DestinationPath $zipPath -Force
+        New-EAIStreamingZip -SourceDirectory $packageDir -DestinationPath $zipPath
     }
 
     # Generate checksum

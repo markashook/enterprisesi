@@ -5,9 +5,20 @@
 This directory contains documentation for the CI/CD pipeline and release process.
 
 The package/release workflows target the offline native Windows package. The
-[WSL2 lab stack](../../deployments/wsl2/README.md) is configured separately and
-requires container-runtime validation; its images/models are not bundled by
-these release workflows.
+MECM package uses the WSLC runtime.
+
+Build a source/package-development ZIP:
+
+```powershell
+.\packaging\Build-Package.ps1
+```
+
+Build a production release ZIP. When artifacts are missing, `Build-Package.ps1`
+retrieves the pinned WSL installer and image/rootfs content from the internet:
+
+```powershell
+.\packaging\Build-Package.ps1 -Release
+```
 
 CI also renders the Docker and Podman Compose configurations and runs isolated
 provisioning/migration tests:

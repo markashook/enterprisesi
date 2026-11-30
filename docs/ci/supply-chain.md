@@ -6,7 +6,9 @@ The EnterpriseSI package implements the following supply chain security controls
 
 ## Pinned Versions
 
-Native Windows package component versions are pinned in `manifest/dependencies.lock.json`. No floating version references are used in release builds. CI validates that no `PLACEHOLDER` values remain before building a release.
+The MECM WSLC package records the WSL 2.9.3 installer, Ubuntu rootfs, image tar,
+and runtime broker components in `manifest/dependencies.lock.json`. Release
+builds require these files and fail when one is missing.
 
 The separate [WSL2 lab stack](../../deployments/wsl2/README.md) pins image release
 tags and Linux/amd64 manifest digests directly in Compose. Update both together,
@@ -16,7 +18,9 @@ bundle or SBOM; model tags are mutable and require deliberate update management.
 
 ## Hash Verification
 
-SHA256 hashes for all vendored components are verified during CI packaging in `packaging/New-DependencyBundle.ps1`. A hash mismatch causes the build to fail with exit code 5.
+Release artifacts should have SHA256 hashes recorded in `manifest/dependencies.lock.json`
+and in `manifest/hashes.sha256`. The package ZIP itself receives a SHA256 sidecar
+during `Build-Package.ps1`.
 
 ## SBOM
 
@@ -26,7 +30,10 @@ A Software Bill of Materials (SBOM) in SPDX 2.3 JSON format is generated during 
 
 ## Offline Installation
 
-Native Windows package workstations never download from the Internet during installation. All components are bundled in the release artifact. This eliminates a class of supply chain risks at install time. The optional WSL2 lab deployment is online and does not provide this guarantee.
+MECM package workstations never download from the Internet during installation.
+The pinned WSL installer, Ubuntu rootfs, WSLC image tars, and runtime broker are
+bundled in the release artifact. The optional WSL2 lab deployment is a separate
+online developer path and does not provide the MECM offline guarantee.
 
 ## CI Isolation
 
@@ -34,6 +41,6 @@ The release workflow (`release.yml`) uses least-privilege permissions (`contents
 
 ## Monitoring
 
-- Subscribe to security advisories for [Ollama](https://github.com/ollama/ollama/security/advisories), [LiteLLM](https://github.com/BerriAI/litellm/security/advisories), and the Python runtime.
+- Subscribe to security advisories for [Ollama](https://github.com/ollama/ollama/security/advisories), [LiteLLM](https://github.com/BerriAI/litellm/security/advisories), and WSL.
 - Review `manifest/dependencies.lock.json` before each release.
 - Verify the SBOM attached to each GitHub release.

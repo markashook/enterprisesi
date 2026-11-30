@@ -38,9 +38,9 @@ Describe 'Config - Valid fixture' {
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
     }
 
-    It 'Valid config OllamaEndpoint is loopback-only' {
+    It 'Valid config OllamaEndpoint is on the runtime network' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.OllamaEndpoint | Should -Match '^http://127\.'
+        $config.OllamaEndpoint | Should -Be 'http://EnterpriseSI-Ollama:11434'
     }
 
     It 'Valid config RuntimeModelPullsEnabled defaults to false' {

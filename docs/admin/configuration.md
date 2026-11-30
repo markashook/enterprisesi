@@ -1,9 +1,8 @@
 # Configuration Reference
 
-This reference covers the native Windows package. The separate
-[WSL2 stack](../../deployments/wsl2/README.md) uses `.env`, Compose resource limits,
-and a model-init-generated LiteLLM configuration; it does not use these registry
-settings or Windows configuration templates.
+This reference covers the production MECM WSLC package. Deployments under
+`deployments/wsl2/` and `deployments/wslc/` are developer deployments and do not
+use the MECM service or lifecycle.
 
 ## Package Configuration
 
@@ -16,9 +15,14 @@ The primary configuration file is `config/enterprisesi.package.json`.
 | `InstallRoot` | `C:\Program Files\EnterpriseSI` | Installation directory |
 | `ProgramDataRoot` | `C:\ProgramData\EnterpriseSI` | Data directory |
 | `ServiceAccountName` | `svc_EnterpriseSI` | Local service account name |
-| `OllamaServiceName` | `EnterpriseSI-Ollama` | Ollama Windows service name |
-| `LiteLLMServiceName` | `EnterpriseSI-LiteLLM` | LiteLLM Windows service name |
-| `OllamaEndpoint` | `http://127.0.0.2:11434` | Ollama binding (loopback only) |
+| `RuntimeServiceName` | `EnterpriseSI-Runtime` | Single WSLC runtime Windows service |
+| `RuntimePipeName` | `EnterpriseSI-Runtime` | Named-pipe broker name |
+| `RuntimeAuthorizedGroup` | `EnterpriseSI-Runtime-Users` | Local or domain group allowed to control runtime |
+| `WslDistroName` | `EnterpriseSI` | Distro owned by `svc_EnterpriseSI` |
+| `WSLCNetworkName` | `EnterpriseSI` | Internal WSLC runtime network |
+| `OllamaContainer` | `EnterpriseSI-Ollama` | Internal Ollama container name |
+| `LiteLLMContainer` | `EnterpriseSI-LiteLLM` | LiteLLM container name |
+| `OllamaEndpoint` | `http://EnterpriseSI-Ollama:11434` | Ollama network alias; not host-published |
 | `LiteLLMEndpoint` | `http://127.0.0.1:4000` | LiteLLM binding (loopback only) |
 | `RuntimeModelPullsEnabled` | `false` | Allow runtime model pulls (must remain false in production) |
 | `ApprovedModelRegistryUrl` | `` | Required if RuntimeModelPullsEnabled=true |

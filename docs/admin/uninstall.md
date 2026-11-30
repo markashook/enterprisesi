@@ -1,8 +1,8 @@
 # Uninstall Guide
 
-This script manages native Windows services only. Stop/remove WSL2 containers
-using the [container guide](../../deployments/wsl2/README.md#validate-troubleshoot-and-stop).
-Compose `down` preserves named volumes unless `--volumes` is explicitly supplied.
+This script uninstalls the production MECM WSLC runtime. It stops/removes
+containers and the network, removes the runtime service and images, and keeps
+the distro unless `-RemoveDistro` is explicitly supplied.
 
 ## MECM/SCCM Uninstall Command
 

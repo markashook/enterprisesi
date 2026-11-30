@@ -1,44 +1,41 @@
 {
-  "_comment": "Pinned dependency versions and SHA256 hashes for EnterpriseSI package. All values must be set before creating a release. Do not use PLACEHOLDER values in release builds.",
-  "SchemaVersion": "1.0",
-  "GeneratedOn": "PLACEHOLDER",
+  "_comment": "Pinned artifacts for the MECM WSLC package.",
+  "SchemaVersion": "2.0",
+  "GeneratedOn": "2026-11-22",
   "Dependencies": {
-    "Ollama": {
-      "Version": "PLACEHOLDER",
-      "DownloadUrl": "https://github.com/ollama/ollama/releases/download/vPLACEHOLDER/ollama-windows-amd64.zip",
-      "Sha256": "PLACEHOLDER",
-      "License": "MIT",
-      "LicenseUrl": "https://github.com/ollama/ollama/blob/main/LICENSE",
-      "ArtifactFilename": "ollama-windows-amd64.zip",
-      "VendorPath": "vendor/ollama"
+    "WSL": {
+      "Version": "2.9.3",
+      "Sha256": "7281640d2dc64bae2044a466a336a9460b497f964bfb3e949b270d2f4cfcd48d",
+      "DownloadUrl": "https://github.com/microsoft/WSL/releases/download/2.9.3/wsl.2.9.3.0.x64.msi",
+      "ArtifactFilename": "wsl.2.9.3.0.x64.msi",
+      "VendorPath": "vendor/wsl"
     },
-    "Python": {
-      "Version": "PLACEHOLDER",
-      "DownloadUrl": "https://www.python.org/ftp/python/PLACEHOLDER/python-PLACEHOLDER-embed-amd64.zip",
-      "Sha256": "PLACEHOLDER",
-      "License": "PSF-2.0",
-      "LicenseUrl": "https://www.python.org/psf/license/",
-      "ArtifactFilename": "python-embed-amd64.zip",
-      "VendorPath": "vendor/python"
+    "UbuntuRootFS": {
+      "Version": "pinned",
+      "Sha256": "",
+      "Distribution": "Ubuntu-24.04",
+      "ArtifactFilename": "ubuntu-enterprisesi-rootfs.tar",
+      "VendorPath": "vendor/wsl"
     },
-    "LiteLLM": {
-      "Version": "PLACEHOLDER",
-      "WheelhouseType": "pip-offline",
-      "Sha256": "PLACEHOLDER",
-      "License": "MIT",
-      "LicenseUrl": "https://github.com/BerriAI/litellm/blob/main/LICENSE",
-      "ArtifactFilename": "litellm-wheelhouse.zip",
-      "VendorPath": "vendor/litellm"
+    "OllamaImage": {
+      "Version": "digest-pinned",
+      "Sha256": "",
+      "ImageReference": "docker.io/ollama/ollama:latest",
+      "ArtifactFilename": "ollama.tar",
+      "VendorPath": "vendor/wslc"
     },
-    "NSSM": {
-      "Version": "PLACEHOLDER",
-      "DownloadUrl": "https://nssm.cc/release/nssm-PLACEHOLDER.zip",
-      "Sha256": "PLACEHOLDER",
-      "License": "Public Domain",
-      "LicenseUrl": "https://nssm.cc/",
-      "ArtifactFilename": "nssm.zip",
-      "VendorPath": "vendor/service-wrapper",
-      "_note": "NSSM may be replaced by native Windows service creation. Remove if not used."
+    "LiteLLMImage": {
+      "Version": "digest-pinned",
+      "Sha256": "",
+      "ImageReference": "ghcr.io/berriai/litellm:v1.106.6",
+      "ArtifactFilename": "litellm.tar",
+      "VendorPath": "vendor/wslc"
+    },
+    "RuntimeBroker": {
+      "Version": "source-built",
+      "Sha256": "",
+      "ArtifactFilename": "EnterpriseSI-Runtime.exe",
+      "VendorPath": "vendor/service-wrapper"
     }
   }
 }

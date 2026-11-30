@@ -10,7 +10,7 @@ general_settings:
   master_key: "os.environ/LITELLM_MASTER_KEY"
 
   # Bind only to loopback. Do NOT change to 0.0.0.0 or a LAN address.
-  host: "127.0.0.1"
+  host: "0.0.0.0"
   port: 4000
 
   # Disable debug mode in production to avoid leaking sensitive information

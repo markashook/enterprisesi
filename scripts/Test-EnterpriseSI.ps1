@@ -91,6 +91,7 @@ function Write-EAIScriptLog {
         elseif ($writer.Parameters.ContainsKey('Text')) { $parameters['Text'] = $Message }
 
         if ($writer.Parameters.ContainsKey('Level')) { $parameters['Level'] = $Level }
+        if ($writer.Parameters.ContainsKey('Severity')) { $parameters['Severity'] = $Level }
         if ($writer.Parameters.ContainsKey('Component')) { $parameters['Component'] = $script:ScriptName }
         if ($writer.Parameters.ContainsKey('Path') -and $script:LogPath) { $parameters['Path'] = $script:LogPath }
         if ($writer.Parameters.ContainsKey('LogPath') -and $script:LogPath) { $parameters['LogPath'] = $script:LogPath }
@@ -230,6 +231,12 @@ function Read-EAIConfigFile {
         InstallRoot                     = 'C:\Program Files\EnterpriseSI'
         ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
         ServiceAccountName              = 'svc_EnterpriseSI'
+        RuntimeServiceName              = 'EnterpriseSI-Runtime'
+        RuntimePipeName                 = 'EnterpriseSI-Runtime'
+        RuntimeHTTPPort                 = 4100
+        WslDistroName                   = 'EnterpriseSI'
+        WSLCNetworkName                 = 'EnterpriseSI'
+        RuntimeAuthorizedGroup          = 'EnterpriseSI-Runtime-Users'
         OllamaServiceName               = 'EnterpriseSI-Ollama'
         LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
@@ -248,7 +255,7 @@ function Read-EAIConfigFile {
         }
     }
 
-    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
     foreach ($requiredProperty in $requiredProperties) {
         if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
             throw ('Configuration property is required: {0}' -f $requiredProperty)
@@ -1114,14 +1121,13 @@ function Invoke-EAIValidationSuite {
 
     $results.Add([pscustomobject]@{ Name = 'InstallRoot'; Status = if (Test-Path -LiteralPath $Config.InstallRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.InstallRoot })
     $results.Add([pscustomobject]@{ Name = 'ProgramDataRoot'; Status = if (Test-Path -LiteralPath $Config.ProgramDataRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.ProgramDataRoot })
-    $results.Add([pscustomobject]@{ Name = 'OllamaServiceExists'; Status = if (Test-EAIServiceExists -Name $Config.OllamaServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.OllamaServiceName })
-    $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceExists'; Status = if (Test-EAIServiceExists -Name $Config.LiteLLMServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.LiteLLMServiceName })
-
-    if (Test-EAIServiceExists -Name $Config.OllamaServiceName) {
-        $results.Add([pscustomobject]@{ Name = 'OllamaServiceRunning'; Status = if ((Get-Service -Name $Config.OllamaServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.OllamaServiceName).Status.ToString()) })
+    $runtimeExists = Test-EAIServiceExists -Name $Config.RuntimeServiceName
+    $results.Add([pscustomobject]@{ Name = 'RuntimeServiceExists'; Status = if ($runtimeExists) { 'PASS' } else { 'FAIL' }; Details = $Config.RuntimeServiceName })
+    if ($runtimeExists) {
+        $results.Add([pscustomobject]@{ Name = 'RuntimeServiceRunning'; Status = if ((Get-Service -Name $Config.RuntimeServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.RuntimeServiceName).Status.ToString()) })
     }
-    if (Test-EAIServiceExists -Name $Config.LiteLLMServiceName) {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceRunning'; Status = if ((Get-Service -Name $Config.LiteLLMServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.LiteLLMServiceName).Status.ToString()) })
+    foreach ($nativeServiceName in @($Config.OllamaServiceName, $Config.LiteLLMServiceName)) {
+        $results.Add([pscustomobject]@{ Name = 'NativeServiceAbsent-' + $nativeServiceName; Status = if (-not (Test-EAIServiceExists -Name $nativeServiceName)) { 'PASS' } else { 'FAIL' }; Details = $nativeServiceName })
     }
 
     $registryOk = $false
@@ -1157,8 +1163,12 @@ function Invoke-EAIValidationSuite {
         $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = 'SKIP'; Details = 'No API key configured.' })
     }
 
-    $ollama = Invoke-EAIHttpProbe -Uri ($Config.OllamaEndpoint.TrimEnd('/') + '/api/tags')
-    $results.Add([pscustomobject]@{ Name = 'OllamaEndpointReachable'; Status = if ($ollama.StatusCode -in @(200, 404)) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $ollama.StatusCode) })
+    $runtimeExecutable = Join-Path -Path $Config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Runtime.exe'
+    $runtimeStatus = $null
+    if (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf) {
+        $runtimeStatus = & $runtimeExecutable -config (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json') -request status 2>&1
+    }
+    $results.Add([pscustomobject]@{ Name = 'WSLCRuntimeStatus'; Status = if ($LASTEXITCODE -eq 0) { 'PASS' } else { 'FAIL' }; Details = ($runtimeStatus -join "`n").Trim() })
 
     if ($Config.RuntimeModelPullsEnabled -and [string]::IsNullOrWhiteSpace([string]$Config.ApprovedModelRegistryUrl)) {
         $results.Add([pscustomobject]@{ Name = 'RuntimePullPolicy'; Status = 'FAIL'; Details = 'ApprovedModelRegistryUrl is required when RuntimeModelPullsEnabled is true.' })

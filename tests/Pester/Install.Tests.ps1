@@ -75,10 +75,10 @@ Describe 'Install - Required modules' {
 }
 
 Describe 'Install - Config validation' {
-    It 'Valid fixture passes endpoint loopback check' {
+    It 'Valid fixture passes LiteLLM loopback and Ollama network checks' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
-        $config.OllamaEndpoint | Should -Match '^http://127\.'
+        $config.OllamaEndpoint | Should -Be 'http://EnterpriseSI-Ollama:11434'
     }
 
     It 'Valid fixture has RuntimeModelPullsEnabled = false' {

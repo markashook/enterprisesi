@@ -4,7 +4,10 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
-    [string]$ConfigPath
+    [string]$ConfigPath,
+
+    [Parameter()]
+    [Security.SecureString]$ServiceAccountPassword
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +90,7 @@ function Write-EAIScriptLog {
         elseif ($writer.Parameters.ContainsKey('Text')) { $parameters['Text'] = $Message }
 
         if ($writer.Parameters.ContainsKey('Level')) { $parameters['Level'] = $Level }
+        if ($writer.Parameters.ContainsKey('Severity')) { $parameters['Severity'] = $Level }
         if ($writer.Parameters.ContainsKey('Component')) { $parameters['Component'] = $script:ScriptName }
         if ($writer.Parameters.ContainsKey('Path') -and $script:LogPath) { $parameters['Path'] = $script:LogPath }
         if ($writer.Parameters.ContainsKey('LogPath') -and $script:LogPath) { $parameters['LogPath'] = $script:LogPath }
@@ -226,6 +230,12 @@ function Read-EAIConfigFile {
         InstallRoot                     = 'C:\Program Files\EnterpriseSI'
         ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
         ServiceAccountName              = 'svc_EnterpriseSI'
+        RuntimeServiceName              = 'EnterpriseSI-Runtime'
+        RuntimePipeName                 = 'EnterpriseSI-Runtime'
+        RuntimeHTTPPort                 = 4100
+        WslDistroName                   = 'EnterpriseSI'
+        WSLCNetworkName                 = 'EnterpriseSI'
+        RuntimeAuthorizedGroup          = 'EnterpriseSI-Runtime-Users'
         OllamaServiceName               = 'EnterpriseSI-Ollama'
         LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
@@ -244,7 +254,7 @@ function Read-EAIConfigFile {
         }
     }
 
-    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
     foreach ($requiredProperty in $requiredProperties) {
         if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
             throw ('Configuration property is required: {0}' -f $requiredProperty)
@@ -885,11 +895,16 @@ function Ensure-EAIWindowsService {
         }
         else {
             $binPath = '"{0}" {1}' -f $Executable, $Arguments
-            if (-not (Test-EAIServiceExists -Name $Name)) {
-                Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('create', $Name, 'binPath=', $binPath, 'start=', 'auto', 'obj=', $accountName, 'password=', $plainPassword) | Out-Null
+            if (-not $plainPassword) {
+                throw 'Service account password is required to create or recreate a Windows service.'
             }
-            else {
-                Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('config', $Name, 'binPath=', $binPath, 'start=', 'auto', 'obj=', $accountName, 'password=', $plainPassword) | Out-Null
+            if (Test-EAIServiceExists -Name $Name) {
+                Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('delete', $Name) -AllowFailure | Out-Null
+                Start-Sleep -Seconds 1
+            }
+            $credential = New-Object System.Management.Automation.PSCredential($accountName, $Password)
+            if (-not (Test-EAIServiceExists -Name $Name)) {
+                New-Service -Name $Name -BinaryPathName $binPath -Credential $credential -DisplayName $Name -Description $Description -StartupType Automatic -ErrorAction Stop | Out-Null
             }
             Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('description', $Name, $Description) | Out-Null
             Write-EAIScriptLog -Message ('NSSM was not found; environment customization for service {0} may be limited.' -f $Name) -Level 'WARN'
@@ -1210,6 +1225,13 @@ try {
 
     Initialize-EAILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Repair\repair.log')
     Write-EAIScriptLog -Message 'Starting EnterpriseSI repair.' -Level 'INFO'
+    $packageRoot = Get-EAIPackageRoot
+    foreach ($artifactProperty in @('WslInstallerRelativePath', 'UbuntuRootfsRelativePath', 'OllamaImageTarRelativePath', 'LiteLLMImageTarRelativePath')) {
+        $artifactPath = Join-Path -Path $packageRoot -ChildPath ([string]$config.$artifactProperty)
+        if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
+            Exit-EAIScript -Code $script:ExitCodes.DependencyFailed -Message ('Required pinned offline artifact is missing: {0}' -f $artifactProperty) -Level 'ERROR'
+        }
+    }
 
     $allDirectories = @(
         $config.InstallRoot,
@@ -1246,6 +1268,10 @@ try {
 
     try {
         Ensure-EAIServiceAccount -Name $config.ServiceAccountName -ProgramDataRoot $config.ProgramDataRoot -RepairOnly
+        $authorizedGroup = Get-LocalGroup -Name $config.RuntimeAuthorizedGroup -ErrorAction SilentlyContinue
+        if ($null -eq $authorizedGroup) {
+            New-LocalGroup -Name $config.RuntimeAuthorizedGroup -Description 'EnterpriseSI runtime control users' -ErrorAction Stop | Out-Null
+        }
     }
     catch {
         Exit-EAIScript -Code $script:ExitCodes.ServiceAccountFailed -Message ('Service account repair failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
@@ -1273,14 +1299,48 @@ try {
             $liteEnv['LITELLM_MASTER_KEY'] = (Get-Content -Path $secretPath -Raw).Trim()
         }
 
-        Ensure-EAIWindowsService -Config $config -Name $config.OllamaServiceName -Executable $ollamaExe -Arguments 'serve' -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Ollama') -Description 'EnterpriseSI local Ollama runtime.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Ollama\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Ollama\stderr.log') -Environment $ollamaEnv
+        foreach ($nativeServiceName in @($config.OllamaServiceName, $config.LiteLLMServiceName)) {
+            if (Test-EAIServiceExists -Name $nativeServiceName) {
+                Remove-EAIWindowsService -Config $config -Name $nativeServiceName
+            }
+        }
 
-        $liteUri = [Uri]$config.LiteLLMEndpoint
-        $liteArguments = ('-m litellm --config "{0}" --host {1} --port {2}' -f $litellmConfigPath, $liteUri.Host, $liteUri.Port)
-        Ensure-EAIWindowsService -Config $config -Name $config.LiteLLMServiceName -Executable $pythonExe -Arguments $liteArguments -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'LiteLLM') -Description 'EnterpriseSI LiteLLM gateway service.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\LiteLLM\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\LiteLLM\stderr.log') -Environment $liteEnv
-
-        Set-EAIServiceRecovery -Name $config.OllamaServiceName
-        Set-EAIServiceRecovery -Name $config.LiteLLMServiceName
+        $runtimeConfigPath = Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json'
+        [ordered]@{
+            distro_name = [string]$config.WslDistroName
+            runtime_root = [string]$config.ProgramDataRoot
+            wslc_path = 'C:\Program Files\WSL\wslc.exe'
+            pipe_name = [string]$config.RuntimePipeName
+            network_name = [string]$config.WSLCNetworkName
+            ubuntu_rootfs_path = (Join-Path -Path ([string]$config.InstallRoot) -ChildPath ([string]$config.UbuntuRootfsRelativePath))
+            ollama_image_tar = (Join-Path -Path ([string]$config.InstallRoot) -ChildPath ([string]$config.OllamaImageTarRelativePath))
+            litellm_image_tar = (Join-Path -Path ([string]$config.InstallRoot) -ChildPath ([string]$config.LiteLLMImageTarRelativePath))
+            ollama_container = [string]$config.OllamaServiceName
+            litellm_container = [string]$config.LiteLLMServiceName
+            ollama_image = [string]$config.OllamaImageReference
+            litellm_image = [string]$config.LiteLLMImageReference
+            authorized_group = [string]$config.RuntimeAuthorizedGroup
+            monitor_interval_seconds = 5
+            litellm_config_path = 'C:\ProgramData\EnterpriseSI\Config\litellm.config.yaml'
+            litellm_key_path = 'C:\ProgramData\EnterpriseSI\Secrets\litellm-master-key.txt'
+            ollama_models_path = 'C:\ProgramData\EnterpriseSI\Models'
+        } | ConvertTo-Json -Depth 4 | ForEach-Object {
+            [System.IO.File]::WriteAllText($runtimeConfigPath, $_, [System.Text.UTF8Encoding]::new($false))
+        }
+        $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Runtime.exe'
+        if (-not (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf)) {
+            throw ('EnterpriseSI-Runtime executable is missing: {0}' -f $runtimeExecutable)
+        }
+        if (Test-EAIServiceExists -Name $config.RuntimeServiceName) {
+            Set-EAIServiceRecovery -Name $config.RuntimeServiceName
+        }
+        else {
+            if (-not $ServiceAccountPassword) {
+                throw 'ServiceAccountPassword is required to recreate a missing EnterpriseSI-Runtime service.'
+            }
+            Ensure-EAIWindowsService -Config $config -Name $config.RuntimeServiceName -Executable $runtimeExecutable -Arguments ('-config "{0}"' -f (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json')) -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Runtime') -Description 'EnterpriseSI WSLC runtime supervisor and local broker.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Runtime\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Runtime\stderr.log') -Password $ServiceAccountPassword
+            Set-EAIServiceRecovery -Name $config.RuntimeServiceName
+        }
     }
     catch {
         Exit-EAIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service repair failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
@@ -1294,8 +1354,7 @@ try {
     }
 
     try {
-        Start-EAIServiceSafe -Name $config.OllamaServiceName
-        Start-EAIServiceSafe -Name $config.LiteLLMServiceName
+        Start-EAIServiceSafe -Name $config.RuntimeServiceName
     }
     catch {
         Exit-EAIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service restart failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
@@ -1307,6 +1366,7 @@ try {
     }
 
     Write-EAIRegistryState -Config $config -ConfigPath $ConfigPath
+    Write-EAIRuntimeEvent -EntryType Information -EventId 1001 -Message 'EnterpriseSI repair completed successfully.'
     Write-EAIScriptLog -Message 'EnterpriseSI repair completed successfully.' -Level 'INFO'
     exit $script:ExitCodes.Success
 }

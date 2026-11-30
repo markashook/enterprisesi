@@ -43,4 +43,10 @@ Describe 'Uninstall - Script existence' {
         # Should reference firewall rule prefix
         $content | Should -Match 'EnterpriseSI-'
     }
+
+    It 'Uninstall requires explicit RemoveDistro opt-in' {
+        $content = Get-Content $UninstallScript -Raw
+        $content | Should -Match 'RemoveDistro'
+        $content | Should -Match 'Preserving WSL distro by default'
+    }
 }

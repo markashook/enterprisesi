@@ -1,0 +1,10 @@
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices: !reset []
+    devices:
+      - nvidia.com/gpu=all
+    security_opt:
+      - label=disable

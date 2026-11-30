@@ -138,6 +138,42 @@ function New-EAILiteLLMService {
     return Get-EAIServiceDefinition -ServiceName $ServiceName
 }
 
+function New-EAIRuntimeService {
+    [CmdletBinding()]
+    param(
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$ServiceName = 'EnterpriseSI-Runtime',
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$ExecutablePath = 'C:\Program Files\EnterpriseSI\service-wrapper\EnterpriseSI-Runtime.exe',
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
+
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$ServiceAccountName = 'svc_EnterpriseSI',
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNull()]
+        [System.Security.SecureString]$Password
+    )
+
+    if (Test-EAIServiceExists -ServiceName $ServiceName) {
+        Remove-EAIService -ServiceName $ServiceName | Out-Null
+    }
+
+    $configPath = Join-Path -Path $ProgramDataRoot -ChildPath 'Config\runtime-broker.json'
+    $binaryPath = ('"{0}" -config "{1}"' -f $ExecutablePath, $configPath)
+    $credential = Get-EAIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
+    New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseSI WSLC container runtime supervisor and local broker' -StartupType Automatic
+    Set-EAIServiceRecovery -ServiceName $ServiceName | Out-Null
+    return Get-EAIServiceDefinition -ServiceName $ServiceName
+}
+
 function Set-EAIServiceRecovery {
     [CmdletBinding()]
     param(
@@ -285,4 +321,4 @@ function Repair-EAIServices {
     return $true
 }
 
-Export-ModuleMember -Function New-EAIOllamaService, New-EAILiteLLMService, Set-EAIServiceRecovery, Start-EAIService, Stop-EAIService, Remove-EAIService, Test-EAIServiceExists, Test-EAIServiceRunning, Repair-EAIServices
+Export-ModuleMember -Function New-EAIOllamaService, New-EAILiteLLMService, New-EAIRuntimeService, Set-EAIServiceRecovery, Start-EAIService, Stop-EAIService, Remove-EAIService, Test-EAIServiceExists, Test-EAIServiceRunning, Repair-EAIServices

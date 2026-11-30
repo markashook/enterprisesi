@@ -1,0 +1,171 @@
+name: enterprisesi
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-service: &service
+  restart: unless-stopped
+  logging: *logging
+
+x-ollama-image: &ollama-image ollama/ollama:0.40.7@sha256:8babfca46f115f01978ebe6a954f300e999d9f80d62b0560590d33cfbb422358
+
+services:
+  model-init:
+    image: *ollama-image
+    restart: "no"
+    logging: *logging
+    mem_limit: ${INIT_MEMORY_LIMIT:-1g}
+    cpus: ${INIT_CPU_LIMIT:-2}
+    networks:
+      - provisioning-net
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MODELS_TO_PULL: ${OLLAMA_MODELS_TO_PULL:-granite3.1-dense:8b-instruct-q4_K_M}
+      ENTERPRISEAI_OFFLINE: ${ENTERPRISEAI_OFFLINE:-false}
+    volumes:
+      - ollama-data:/root/.ollama
+      - litellm-config:/config
+      - ./provision-models.sh:/opt/enterprisesi/provision-models.sh:ro
+      - ./data/litellm/config.yaml.txt:/opt/enterprisesi/settings.yaml:ro
+    entrypoint: ["/bin/bash", "/opt/enterprisesi/provision-models.sh"]
+
+  litellm-db:
+    <<: *service
+    image: postgres:16.14-alpine@sha256:7a396fd264a2067788b6551122b50f162bf6136312c7fc9d74381cb92c648382
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-512m}
+    cpus: ${POSTGRES_CPU_LIMIT:-1}
+    networks:
+      - model-net
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: ${LITELLM_DATABASE_PASSWORD:?Set LITELLM_DATABASE_PASSWORD in .env}
+    volumes:
+      - litellm-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  litellm-redis:
+    <<: *service
+    image: redis:7.4.9-alpine@sha256:b1addbe72465a718643cff9e60a58e6df1841e29d6d7d60c9a85d8d72f08d1a7
+    mem_limit: ${REDIS_MEMORY_LIMIT:-128m}
+    cpus: ${REDIS_CPU_LIMIT:-0.5}
+    networks:
+      - model-net
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "${REDIS_MAXMEMORY:-64mb}", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  ollama:
+    <<: *service
+    image: *ollama-image
+    mem_limit: ${OLLAMA_MEMORY_LIMIT:-8g}
+    cpus: ${OLLAMA_CPU_LIMIT:-4}
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+    networks:
+      - model-net
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NO_CLOUD: "true"
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-1}
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-4096}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+    volumes:
+      - ollama-data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: serve
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  litellm:
+    <<: *service
+    image: ghcr.io/berriai/litellm:v1.106.1@sha256:5fe727f753adce1ef454ad6371e267d5db3c3d99d4d1ee847ca1f4c0208001d5
+    mem_limit: ${LITELLM_MEMORY_LIMIT:-1536m}
+    cpus: ${LITELLM_CPU_LIMIT:-2}
+    depends_on:
+      model-init:
+        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
+      litellm-db:
+        condition: service_healthy
+      litellm-redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:4000:4000"
+    networks:
+      - model-net
+      - edge-net
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+      DATABASE_URL: postgresql://litellm:${LITELLM_DATABASE_PASSWORD:?Set LITELLM_DATABASE_PASSWORD in .env}@litellm-db:5432/litellm
+    volumes:
+      - litellm-config:/config:ro
+    command: ["--config", "/config/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:4000/health/readiness',headers={'Authorization':'Bearer '+os.environ['LITELLM_MASTER_KEY']}),timeout=5).read()"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  open-webui:
+    <<: *service
+    image: ghcr.io/open-webui/open-webui:v0.12.3@sha256:ef11a68f38457d831e23168486858c25b9d9c4399094c9e72c0d4d8767ac09de
+    mem_limit: ${WEBUI_MEMORY_LIMIT:-1g}
+    cpus: ${WEBUI_CPU_LIMIT:-2}
+    depends_on:
+      litellm:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:8080"
+    networks:
+      - edge-net
+    environment:
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "true"
+      OPENAI_API_BASE_URL: http://litellm:4000/v1
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY:?Set LITELLM_MASTER_KEY in .env}
+    volumes:
+      - open-webui-data:/app/backend/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=5).read()"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+networks:
+  provisioning-net: {}
+  model-net:
+    internal: true
+  edge-net: {}
+
+volumes:
+  ollama-data: {}
+  open-webui-data: {}
+  litellm-config: {}
+  litellm-postgres-data: {}

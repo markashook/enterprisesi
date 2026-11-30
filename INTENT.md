@@ -1,5 +1,7 @@
 # INTENT.md — EnterpriseSI Local Runtime and Gateway
 
+> **Historical design.** This document records the earlier native Windows runtime design. The managed runtime now targets WSLC containers for Ollama and LiteLLM. Windows services support management and security. See the [target architecture](docs/engineering/architecture.md) and [MECM application notes](packaging/mecm/application-notes.md).
+
 ## 1. Purpose
 
 This repository implements a Microsoft Configuration Manager (MECM/SCCM) compatible Windows deployment package that installs, configures, and manages a workstation-local language model runtime and gateway stack on enterprise developer workstations.

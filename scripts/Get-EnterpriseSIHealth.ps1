@@ -86,6 +86,7 @@ function Write-EAIScriptLog {
         elseif ($writer.Parameters.ContainsKey('Text')) { $parameters['Text'] = $Message }
 
         if ($writer.Parameters.ContainsKey('Level')) { $parameters['Level'] = $Level }
+        if ($writer.Parameters.ContainsKey('Severity')) { $parameters['Severity'] = $Level }
         if ($writer.Parameters.ContainsKey('Component')) { $parameters['Component'] = $script:ScriptName }
         if ($writer.Parameters.ContainsKey('Path') -and $script:LogPath) { $parameters['Path'] = $script:LogPath }
         if ($writer.Parameters.ContainsKey('LogPath') -and $script:LogPath) { $parameters['LogPath'] = $script:LogPath }
@@ -225,6 +226,12 @@ function Read-EAIConfigFile {
         InstallRoot                     = 'C:\Program Files\EnterpriseSI'
         ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
         ServiceAccountName              = 'svc_EnterpriseSI'
+        RuntimeServiceName              = 'EnterpriseSI-Runtime'
+        RuntimePipeName                 = 'EnterpriseSI-Runtime'
+        RuntimeHTTPPort                 = 4100
+        WslDistroName                   = 'EnterpriseSI'
+        WSLCNetworkName                 = 'EnterpriseSI'
+        RuntimeAuthorizedGroup          = 'EnterpriseSI-Runtime-Users'
         OllamaServiceName               = 'EnterpriseSI-Ollama'
         LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
@@ -243,7 +250,7 @@ function Read-EAIConfigFile {
         }
     }
 
-    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
     foreach ($requiredProperty in $requiredProperties) {
         if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
             throw ('Configuration property is required: {0}' -f $requiredProperty)
@@ -1210,14 +1217,28 @@ try {
 
     $checks = New-Object System.Collections.Generic.List[object]
 
-    foreach ($serviceName in @($config.OllamaServiceName, $config.LiteLLMServiceName)) {
-        $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-        $checks.Add([pscustomobject]@{
-            Name    = $serviceName + 'Running'
-            Status  = if ($service -and $service.Status -eq 'Running') { 'Healthy' } else { 'Degraded' }
-            Details = if ($service) { $service.Status.ToString() } else { 'Missing' }
-        })
+    $runtimeService = Get-Service -Name $config.RuntimeServiceName -ErrorAction SilentlyContinue
+    $checks.Add([pscustomobject]@{
+        Name    = $config.RuntimeServiceName + 'Running'
+        Status  = if ($runtimeService -and $runtimeService.Status -eq 'Running') { 'Healthy' } else { 'Degraded' }
+        Details = if ($runtimeService) { $runtimeService.Status.ToString() } else { 'Missing' }
+    })
+
+    $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Runtime.exe'
+    $runtimeStatus = $null
+    if (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf) {
+        try {
+            $runtimeStatus = & $runtimeExecutable -config (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json') -request status 2>&1
+        }
+        catch {
+            $runtimeStatus = $_.Exception.Message
+        }
     }
+    $checks.Add([pscustomobject]@{
+        Name    = 'WSLCRuntimeStatus'
+        Status  = if ($LASTEXITCODE -eq 0) { 'Healthy' } else { 'Degraded' }
+        Details = ($runtimeStatus -join "`n").Trim()
+    })
 
     $litePing = Invoke-EAIHttpProbe -Uri ($config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
     $checks.Add([pscustomobject]@{
@@ -1231,13 +1252,6 @@ try {
         Name    = 'LiteLLMRejectsUnauthenticated'
         Status  = if ($liteUnauth.StatusCode -eq 401) { 'Healthy' } else { 'Degraded' }
         Details = 'HTTP ' + $liteUnauth.StatusCode
-    })
-
-    $ollamaPing = Invoke-EAIHttpProbe -Uri ($config.OllamaEndpoint.TrimEnd('/') + '/api/tags')
-    $checks.Add([pscustomobject]@{
-        Name    = 'OllamaLocalReachable'
-        Status  = if ($ollamaPing.StatusCode -in @(200, 404)) { 'Healthy' } else { 'Degraded' }
-        Details = 'HTTP ' + $ollamaPing.StatusCode
     })
 
     $overall = if ($checks | Where-Object { $_.Status -ne 'Healthy' }) { 'Degraded' } else { 'Healthy' }

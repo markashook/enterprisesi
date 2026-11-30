@@ -255,6 +255,36 @@ function Disable-EAIServiceAccount {
     return $true
 }
 
+function Ensure-EAIRuntimeAuthorizedGroup {
+    [CmdletBinding()]
+    param(
+        [Parameter()]
+        [ValidateNotNullOrEmpty()]
+        [string]$GroupName = 'EnterpriseSI-Runtime-Users'
+    )
+
+    if (Get-Command -Name Get-LocalGroup -ErrorAction SilentlyContinue) {
+        $group = Get-LocalGroup -Name $GroupName -ErrorAction SilentlyContinue
+        if ($null -eq $group) {
+            New-LocalGroup -Name $GroupName -Description 'EnterpriseSI runtime control users' -ErrorAction Stop | Out-Null
+        }
+        return Get-LocalGroup -Name $GroupName -ErrorAction Stop
+    }
+
+    $computer = [ADSI]('WinNT://{0},computer' -f $env:COMPUTERNAME)
+    try {
+        $group = [ADSI]('WinNT://{0}/{1},group' -f $env:COMPUTERNAME, $GroupName)
+        $null = $group.Name
+        return $group
+    }
+    catch {
+        $group = $computer.Create('group', $GroupName)
+        $group.Put('Description', 'EnterpriseSI runtime control users')
+        $group.SetInfo()
+        return [ADSI]('WinNT://{0}/{1},group' -f $env:COMPUTERNAME, $GroupName)
+    }
+}
+
 function Test-EAIServiceAccountIsNonAdmin {
     [CmdletBinding()]
     param(
@@ -279,4 +309,4 @@ function Test-EAIServiceAccountIsNonAdmin {
     return ($names -notcontains $AccountName)
 }
 
-Export-ModuleMember -Function New-EAIServiceAccount, Repair-EAIServiceAccount, Grant-EAIServiceAccountLsaRight, Deny-EAIServiceAccountInteractiveLogon, Disable-EAIServiceAccount, Test-EAIServiceAccountExists, Test-EAIServiceAccountIsNonAdmin
+Export-ModuleMember -Function New-EAIServiceAccount, Repair-EAIServiceAccount, Grant-EAIServiceAccountLsaRight, Deny-EAIServiceAccountInteractiveLogon, Disable-EAIServiceAccount, Ensure-EAIRuntimeAuthorizedGroup, Test-EAIServiceAccountExists, Test-EAIServiceAccountIsNonAdmin

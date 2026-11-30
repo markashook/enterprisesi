@@ -41,20 +41,18 @@ Describe 'Firewall - Policy file' {
         $litellmBlockRule | Should -Not -BeNullOrEmpty
     }
 
-    It 'Firewall policy has Ollama inbound block rule' {
+    It 'Firewall policy has no Ollama host firewall rule' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaBlockRule = $policy.Rules | Where-Object {
-            $_.Name -like '*Ollama*Inbound*Block*' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block'
-        }
-        $ollamaBlockRule | Should -Not -BeNullOrEmpty
+        $ollamaRules = $policy.Rules | Where-Object { $_.Name -like '*Ollama*' }
+        $ollamaRules | Should -BeNullOrEmpty
     }
 
-    It 'Firewall policy has Ollama outbound block rule' {
+    It 'Firewall policy does not publish Ollama port 11434' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaOutboundBlock = $policy.Rules | Where-Object {
-            $_.Name -like '*Ollama*Outbound*Block*' -and $_.Direction -eq 'Outbound' -and $_.Action -eq 'Block'
+        $ollamaPortRules = $policy.Rules | Where-Object {
+            $_.LocalPort -eq 11434 -or $_.RemotePort -eq 11434
         }
-        $ollamaOutboundBlock | Should -Not -BeNullOrEmpty
+        $ollamaPortRules | Should -BeNullOrEmpty
     }
 
     It 'LiteLLM rules target port 4000' {
@@ -68,14 +66,9 @@ Describe 'Firewall - Policy file' {
         }
     }
 
-    It 'Ollama inbound rules target port 11434' {
+    It 'Firewall policy contains no Ollama host port rules' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaInboundRules = $policy.Rules | Where-Object {
-            $_.Name -like '*Ollama*' -and $_.Direction -eq 'Inbound' -and $_.LocalPort
-        }
-        foreach ($rule in $ollamaInboundRules) {
-            $rule.LocalPort | Should -Be 11434
-        }
+        ($policy.Rules | Where-Object { $_.Name -like '*Ollama*' -or $_.LocalPort -eq 11434 }) | Should -BeNullOrEmpty
     }
 }
 
@@ -106,11 +99,11 @@ Describe 'Firewall - Module' {
 }
 
 Describe 'Firewall - Security requirements' {
-    It 'Config default endpoints are loopback-only' {
+    It 'LiteLLM endpoint is loopback-only and Ollama is internal-only' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
-        $config.OllamaEndpoint | Should -Match '^http://127\.'
+        $config.OllamaEndpoint | Should -Be 'http://EnterpriseSI-Ollama:11434'
     }
 
     It 'Config RuntimeModelPullsEnabled is false by default' {

@@ -12,7 +12,7 @@ CONTENTS
   config/                 - Configuration templates and package config
   scripts/                - Install, repair, uninstall, detection, validation scripts
   scripts/modules/        - Reusable PowerShell modules
-  vendor/                 - Vendored upstream components (Ollama, LiteLLM, Python, service wrapper)
+  vendor/                 - Pinned WSL installer/rootfs, WSLC image tars, and runtime broker
   docs/                   - Administrator and user documentation
   packaging/mecm/         - MECM/SCCM detection method, command files, and application notes
 
@@ -42,9 +42,7 @@ REQUIREMENTS
 ENDPOINTS AFTER INSTALL
 -----------------------
   LiteLLM API:  http://127.0.0.1:4000   (user-facing, requires API key)
-  Ollama:       http://127.0.0.2:11434  (backend only, not a user endpoint)
-
-NOTE: Ollama is a protected backend service. Users should connect to LiteLLM only.
+  Ollama:       EnterpriseSI-Ollama:11434 (internal WSLC network only)
 
 SUPPORT
 -------

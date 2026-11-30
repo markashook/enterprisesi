@@ -1,8 +1,7 @@
 # Firewall Behavior and Limitations
 
-This guide applies to the native Windows-service package. WSL2 containers use
-the [separate network boundaries](../../deployments/wsl2/README.md#models-configuration-and-network-boundaries)
-and do not install these Windows firewall rules.
+This guide applies to the MECM WSLC package. Developer deployments under
+`deployments/` are separate and are not production MECM paths.
 
 ## Overview
 

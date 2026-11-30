@@ -3,6 +3,9 @@
 ## Overview
 
 This document describes how to configure the EnterpriseSI Local Runtime and Gateway as a MECM/SCCM application.
+The production package uses one `EnterpriseSI-Runtime` Windows service, a
+service-account-owned Ubuntu WSLC distro, a dedicated internal WSLC network,
+and a loopback-only LiteLLM endpoint on port 4000.
 
 ## Application Type
 

@@ -28,6 +28,8 @@ $ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
 $ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
 $OllamaServiceName = 'EnterpriseSI-Ollama'
 $LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
+$RuntimeServiceName = 'EnterpriseSI-Runtime'
+$RuntimePipeName = 'EnterpriseSI-Runtime'
 $VersionFile = Join-Path $ExpectedInstallRoot 'VERSION'
 
 function Get-ExpectedVersion {
@@ -62,16 +64,17 @@ try {
         exit 0
     }
 
-    # 4. Check Ollama service exists
-    $ollamaService = Get-Service -Name $OllamaServiceName -ErrorAction SilentlyContinue
-    if (-not $ollamaService) {
+    # 4. Check the single runtime service exists
+    $runtimeService = Get-Service -Name $RuntimeServiceName -ErrorAction SilentlyContinue
+    if (-not $runtimeService) {
         exit 0
     }
 
-    # 5. Check LiteLLM service exists
-    $litellmService = Get-Service -Name $LiteLLMServiceName -ErrorAction SilentlyContinue
-    if (-not $litellmService) {
-        exit 0
+    # 5. Check removed native services are absent
+    foreach ($nativeServiceName in @($OllamaServiceName, $LiteLLMServiceName)) {
+        if (Get-Service -Name $nativeServiceName -ErrorAction SilentlyContinue) {
+            exit 0
+        }
     }
 
     # 6. Check install root directory exists

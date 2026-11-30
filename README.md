@@ -1,35 +1,15 @@
 # Enterprise Silicon Intern
 
-A Microsoft Configuration Manager (MECM/SCCM) compatible Windows deployment package that installs and manages a workstation-local language model runtime and gateway stack on enterprise developer workstations.s
+EnterpriseSI is an early draft of a self-hosted AI platform for software engineering. The managed workstation deployment targets Microsoft Configuration Manager (MECM/SCCM) and runs inference and the model gateway in WSLC containers.
 
-## What This Package Does
+## Managed workstation architecture
 
-- Installs **Ollama** as a protected local model inference service (`EnterpriseSI-Ollama`)
-- Installs **LiteLLM** as an OpenAI-compatible language model gateway (`EnterpriseSI-LiteLLM`)
-- Configures both services to bind on loopback addresses only
-- Enforces API key authentication on the LiteLLM endpoint
-- Restricts access to only approved model aliases
-- Manages service accounts, ACLs, and Windows Firewall rules
-- Supports silent install, repair, and uninstall via MECM/SCCM
+- **Ollama** runs model inference on the internal WSLC network.
+- **LiteLLM** provides the authenticated, OpenAI-compatible API on `http://127.0.0.1:4000` and routes approved model aliases to Ollama.
+- **EnterpriseSI-Runtime** is the Windows management and security layer. It supervises WSLC workloads and authorizes local management requests through a Windows named pipe.
+- The MECM package targets offline deployment and provides install, repair, validation, and uninstall entry points. The separate online WSL2 lab is described below.
 
-## Architecture
-
-```
-User client (Continue.dev, Open WebUI, etc.)
-      │
-      │  http://127.0.0.1:4000  (requires API key)
-      ▼
- LiteLLM  [EnterpriseSI-LiteLLM]
-      │
-      │  http://127.0.0.2:11434  (internal only)
-      ▼
-  Ollama  [EnterpriseSI-Ollama]
-      │
-      ▼
-C:\ProgramData\EnterpriseSI\Models
-```
-
-**Users connect only to LiteLLM.** Ollama is a protected backend service.
+See the [target architecture](docs/engineering/architecture.md) for the managed runtime transition and the shared capabilities planned for software engineering teams.
 
 ## Quick Start
 
@@ -64,16 +44,16 @@ Docker/Podman installations, use `deployments/wsl2/install.ps1`.
 
 Read the [container deployment guide](deployments/wsl2/README.md) before upgrading:
 existing data requires explicit migration and the original Compose project name.
-This lab path downloads images/models and does not implement the native Windows
-package's offline, service-account, ACL, or approved-registry policy. Do not run
-both stacks on port 4000 at once.
+This lab path provisions images and models online and uses its own local
+configuration and container network. Both stacks default to host port 4000,
+so start only one on that port.
 
 ## Default Endpoints
 
 | Endpoint | Address | Access |
 |----------|---------|--------|
 | LiteLLM (user-facing) | `http://127.0.0.1:4000` | Requires API key |
-| Ollama (backend only) | `http://127.0.0.2:11434` | Internal only |
+| Ollama (managed WSLC backend) | `http://EnterpriseSI-Ollama:11434` | Internal WSLC network |
 
 ## Requirements
 
@@ -84,10 +64,11 @@ both stacks on port 4000 at once.
 
 ## Documentation
 
+- **Enterprise AI program:** [use-case catalog](docs/engineering/use-case-catalog.md) · [target architecture](docs/engineering/architecture.md) · [roadmap and evaluation](docs/engineering/roadmap.md)
 - **Administrators:** [`docs/admin/`](docs/admin/)
 - **Users:** [`docs/user/`](docs/user/)
 - **CI/CD:** [`docs/ci/`](docs/ci/)
-- **Design intent:** [`INTENT.md`](INTENT.md)
+- **Historical native-service design:** [`INTENT.md`](INTENT.md)
 - **WSL2 containers:** [deployment, migration, and tuning](deployments/wsl2/README.md)
 - **Security policy:** [`SECURITY.md`](SECURITY.md)
 

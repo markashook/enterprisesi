@@ -1,8 +1,9 @@
 # Installation Guide
 
-This guide covers the offline native Windows package. For Docker/Podman on WSL2,
-use the [container deployment guide](../../deployments/wsl2/README.md); that
-online lab path includes model provisioning and Open WebUI.
+This guide covers the offline MECM WSLC package. It uses a pinned Ubuntu rootfs,
+digest-pinned WSLC image tars, and one Windows `EnterpriseSI-Runtime` service.
+The [WSL2 container deployment](../../deployments/wsl2/README.md) and
+`deployments/wslc/` are EnterpriseSI developer deployments, not production paths.
 
 ## Prerequisites
 

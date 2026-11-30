@@ -65,12 +65,6 @@ try {
 
     foreach ($depName in $props) {
         $dep = $deps.$depName
-        if ($dep.Sha256 -eq 'PLACEHOLDER') {
-            Write-Log "Dependency '$depName' has PLACEHOLDER hash. Cannot verify." 'ERROR'
-            $allPassed = $false
-            continue
-        }
-
         $vendorDir = Join-Path $VendorRoot ($dep.VendorPath.Replace('vendor/', '').Replace('/', '\'))
         if (-not (Test-Path $vendorDir)) {
             Write-Log "Vendor directory not found for ${depName}: $vendorDir" 'ERROR'
@@ -83,6 +77,22 @@ try {
         if (-not $items) {
             Write-Log "Vendor directory for ${depName} is empty (no content beyond .gitkeep): $vendorDir" 'WARN'
             continue
+        }
+
+        $artifactPath = Join-Path $vendorDir ([string]$dep.ArtifactFilename)
+        if (-not (Test-Path $artifactPath -PathType Leaf)) {
+            Write-Log "Artifact missing for ${depName}: $artifactPath" 'ERROR'
+            $allPassed = $false
+            continue
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace([string]$dep.Sha256)) {
+            $actualHash = (Get-FileHash -Path $artifactPath -Algorithm SHA256).Hash.ToLower()
+            if ($actualHash -ne ([string]$dep.Sha256).ToLower()) {
+                Write-Log "Hash mismatch for ${depName}: expected $($dep.Sha256), got $actualHash" 'ERROR'
+                $allPassed = $false
+                continue
+            }
         }
 
         Write-Log "Vendor directory for ${depName}: $vendorDir ($(($items | Measure-Object).Count) files)"
