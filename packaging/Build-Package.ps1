@@ -91,7 +91,9 @@ function New-ESIStreamingZip {
     )
 
     try {
-        $rootPrefix = $SourceDirectory.TrimEnd('\') + '\'
+        $rootPrefix = (Get-Item -LiteralPath $SourceDirectory).FullName.TrimEnd(
+            [IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar
+        ) + [IO.Path]::DirectorySeparatorChar
         foreach ($file in Get-ChildItem -LiteralPath $SourceDirectory -Recurse -File) {
             $relativePath = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
             $entry = $archive.CreateEntry(
