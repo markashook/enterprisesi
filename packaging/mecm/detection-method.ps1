@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    MECM/SCCM detection method for EnterpriseAI Local Runtime and Gateway.
+    MECM/SCCM detection method for EnterpriseSI Local Runtime and Gateway.
 
 .DESCRIPTION
-    This script is used as the MECM/SCCM detection method for the EnterpriseAI application.
+    This script is used as the MECM/SCCM detection method for the EnterpriseSI application.
     It checks whether the package is correctly installed by verifying:
     - Registry key and version
     - Services exist
@@ -23,11 +23,13 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$RegistryKey = 'HKLM:\Software\EnterpriseAI\LocalRuntimeGateway'
-$ExpectedInstallRoot = 'C:\Program Files\EnterpriseAI'
-$ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
-$OllamaServiceName = 'EnterpriseAI-Ollama'
-$LiteLLMServiceName = 'EnterpriseAI-LiteLLM'
+$RegistryKey = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+$ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
+$ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
+$OllamaServiceName = 'EnterpriseSI-Ollama'
+$LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
+$RuntimeServiceName = 'EnterpriseSI-Manager'
+$RuntimePipeName = 'EnterpriseSI-Manager'
 $VersionFile = Join-Path $ExpectedInstallRoot 'VERSION'
 
 function Get-ExpectedVersion {
@@ -62,16 +64,17 @@ try {
         exit 0
     }
 
-    # 4. Check Ollama service exists
-    $ollamaService = Get-Service -Name $OllamaServiceName -ErrorAction SilentlyContinue
-    if (-not $ollamaService) {
+    # 4. Check the single runtime service exists
+    $runtimeService = Get-Service -Name $RuntimeServiceName -ErrorAction SilentlyContinue
+    if (-not $runtimeService) {
         exit 0
     }
 
-    # 5. Check LiteLLM service exists
-    $litellmService = Get-Service -Name $LiteLLMServiceName -ErrorAction SilentlyContinue
-    if (-not $litellmService) {
-        exit 0
+    # 5. Check removed native services are absent
+    foreach ($nativeServiceName in @($OllamaServiceName, $LiteLLMServiceName)) {
+        if (Get-Service -Name $nativeServiceName -ErrorAction SilentlyContinue) {
+            exit 0
+        }
     }
 
     # 6. Check install root directory exists

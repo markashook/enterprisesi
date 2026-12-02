@@ -4,12 +4,12 @@ Set-StrictMode -Version Latest
 # Windows Firewall cannot perfectly guarantee per-process loopback isolation in every configuration.
 # The primary protection for this package is the explicit loopback-only binding on the services.
 
-function Get-EAIFirewallRuleDefinitions {
+function Get-ESIFirewallRuleDefinitions {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-',
+        [string]$Prefix = 'EnterpriseSI-',
 
         [Parameter()]
         [AllowNull()]
@@ -18,10 +18,7 @@ function Get-EAIFirewallRuleDefinitions {
 
     $rules = @(
         [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to LiteLLM. Loopback binding remains the primary protection.' },
-        [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to LiteLLM.' },
-        [ordered]@{ Name = $Prefix + 'Ollama-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '11434'; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to Ollama. Loopback binding remains the primary protection.' },
-        [ordered]@{ Name = $Prefix + 'Ollama-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '11434'; RemoteAddress = '127.0.0.2'; Description = 'Allow loopback traffic to Ollama.' },
-        [ordered]@{ Name = $Prefix + 'Ollama-Outbound-Block-Internet'; Direction = 'Outbound'; Action = 'Block'; Protocol = 'TCP'; RemotePort = '80,443'; RemoteAddress = 'Any'; Description = 'Block Ollama outbound internet access to prevent arbitrary model pulls.' }
+        [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to LiteLLM.' }
     )
 
     if (-not [string]::IsNullOrWhiteSpace($OllamaProgramPath)) {
@@ -33,19 +30,19 @@ function Get-EAIFirewallRuleDefinitions {
     return $rules
 }
 
-function New-EAIFirewallRules {
+function New-ESIFirewallRules {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-',
+        [string]$Prefix = 'EnterpriseSI-',
 
         [Parameter()]
         [AllowNull()]
-        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseAI\Runtime\ollama.exe'
+        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe'
     )
 
-    foreach ($definition in (Get-EAIFirewallRuleDefinitions -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath)) {
+    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath)) {
         if (-not (Get-NetFirewallRule -DisplayName $definition.Name -ErrorAction SilentlyContinue)) {
             $splat = @{
                 DisplayName = $definition.Name
@@ -80,16 +77,16 @@ function New-EAIFirewallRules {
     return $true
 }
 
-function Test-EAIFirewallRules {
+function Test-ESIFirewallRules {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-'
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
     $result = [ordered]@{}
-    foreach ($definition in (Get-EAIFirewallRuleDefinitions -Prefix $Prefix)) {
+    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix)) {
         $rule = Get-NetFirewallRule -DisplayName $definition.Name -ErrorAction SilentlyContinue
         if ($null -eq $rule) {
             $result[$definition.Name] = [pscustomobject]@{ State = 'FAIL'; Message = 'Firewall rule is missing.' }
@@ -106,33 +103,33 @@ function Test-EAIFirewallRules {
     return $result
 }
 
-function Repair-EAIFirewallRules {
+function Repair-ESIFirewallRules {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-',
+        [string]$Prefix = 'EnterpriseSI-',
 
         [Parameter()]
         [AllowNull()]
-        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseAI\Runtime\ollama.exe'
+        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe'
     )
 
-    $status = Test-EAIFirewallRules -Prefix $Prefix
+    $status = Test-ESIFirewallRules -Prefix $Prefix
     $missing = @($status.GetEnumerator() | Where-Object { $_.Key -ne 'LoopbackIsolationNote' -and $_.Value.State -eq 'FAIL' })
     if ($missing.Count -gt 0) {
-        New-EAIFirewallRules -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath | Out-Null
+        New-ESIFirewallRules -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath | Out-Null
     }
 
-    return (Test-EAIFirewallRules -Prefix $Prefix)
+    return (Test-ESIFirewallRules -Prefix $Prefix)
 }
 
-function Remove-EAIFirewallRules {
+function Remove-ESIFirewallRules {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseAI-'
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
     $rules = Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ($Prefix + '*') }
@@ -143,4 +140,4 @@ function Remove-EAIFirewallRules {
     return $true
 }
 
-Export-ModuleMember -Function New-EAIFirewallRules, Test-EAIFirewallRules, Repair-EAIFirewallRules, Remove-EAIFirewallRules
+Export-ModuleMember -Function New-ESIFirewallRules, Test-ESIFirewallRules, Repair-ESIFirewallRules, Remove-ESIFirewallRules

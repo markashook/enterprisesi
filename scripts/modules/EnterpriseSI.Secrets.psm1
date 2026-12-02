@@ -1,17 +1,17 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-function Import-EAIAclDependency {
+function Import-ESIAclDependency {
     [CmdletBinding()]
     param()
 
-    $modulePath = Join-Path -Path $PSScriptRoot -ChildPath 'EnterpriseAI.Acl.psm1'
+    $modulePath = Join-Path -Path $PSScriptRoot -ChildPath 'EnterpriseSI.Acl.psm1'
     if (Test-Path -LiteralPath $modulePath -PathType Leaf) {
         Import-Module -Name $modulePath -Force -ErrorAction Stop | Out-Null
     }
 }
 
-function ConvertTo-EAISecretPlainText {
+function ConvertTo-ESISecretPlainText {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -30,18 +30,18 @@ function ConvertTo-EAISecretPlainText {
     }
 }
 
-function Get-EAISecretFilePath {
+function Get-ESISecretFilePath {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
     return Join-Path -Path $ProgramDataRoot -ChildPath 'Secrets\litellm.key'
 }
 
-function Set-EAILiteLLMApiKey {
+function Set-ESILiteLLMApiKey {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -50,40 +50,40 @@ function Set-EAILiteLLMApiKey {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    $secretPath = Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot
+    $secretPath = Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot
     $secretDirectory = Split-Path -Path $secretPath -Parent
     if (-not (Test-Path -LiteralPath $secretDirectory -PathType Container)) {
         New-Item -Path $secretDirectory -ItemType Directory -Force | Out-Null
     }
 
-    $plainText = ConvertTo-EAISecretPlainText -SecureString $ApiKey
+    $plainText = ConvertTo-ESISecretPlainText -SecureString $ApiKey
     $encoding = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($secretPath, $plainText, $encoding)
 
-    Import-EAIAclDependency
-    if (Get-Command -Name Set-EAISecretsAcl -ErrorAction SilentlyContinue) {
-        Set-EAISecretsAcl -SecretsPath $secretDirectory -ServiceAccountName $ServiceAccountName | Out-Null
+    Import-ESIAclDependency
+    if (Get-Command -Name Set-ESISecretsAcl -ErrorAction SilentlyContinue) {
+        Set-ESISecretsAcl -SecretsPath $secretDirectory -ServiceAccountName $ServiceAccountName | Out-Null
     }
 
     return $secretPath
 }
 
-function Get-EAILiteLLMApiKey {
+function Get-ESILiteLLMApiKey {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
-    $secretPath = Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot
+    $secretPath = Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot
     if (-not (Test-Path -LiteralPath $secretPath -PathType Leaf)) {
         throw ('LiteLLM API key file not found: {0}' -f $secretPath)
     }
@@ -98,30 +98,30 @@ function Get-EAILiteLLMApiKey {
     return $secureString
 }
 
-function Test-EAISecretExists {
+function Test-ESISecretExists {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
-    return (Test-Path -LiteralPath (Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot) -PathType Leaf)
+    return (Test-Path -LiteralPath (Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot) -PathType Leaf)
 }
 
-function Test-EAISecretsAclRestricted {
+function Test-ESISecretsAclRestricted {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseAI',
+        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceAccountName = 'svc_EnterpriseAI'
+        [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    $secretDirectory = Split-Path -Path (Get-EAISecretFilePath -ProgramDataRoot $ProgramDataRoot) -Parent
+    $secretDirectory = Split-Path -Path (Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot) -Parent
     if (-not (Test-Path -LiteralPath $secretDirectory -PathType Container)) {
         return $false
     }
@@ -138,4 +138,4 @@ function Test-EAISecretsAclRestricted {
     return ($serviceRules.Count -gt 0)
 }
 
-Export-ModuleMember -Function Set-EAILiteLLMApiKey, Get-EAILiteLLMApiKey, Test-EAISecretExists, Test-EAISecretsAclRestricted
+Export-ModuleMember -Function Set-ESILiteLLMApiKey, Get-ESILiteLLMApiKey, Test-ESISecretExists, Test-ESISecretsAclRestricted

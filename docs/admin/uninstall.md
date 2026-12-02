@@ -1,46 +1,17 @@
-# Uninstall Guide
+# Uninstall the managed WSLC package
 
-## MECM/SCCM Uninstall Command
-
-```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
-```
-
-## Manual Uninstall
+Run from the extracted package in an elevated 64-bit PowerShell session:
 
 ```powershell
-.\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+.\scripts\Uninstall-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 ```
 
-## Default Behavior
+Uninstall asks the running manager to remove the managed WSLC containers, network, and images. It then stops and removes the Windows runtime service, removes package-owned firewall rules and registry state, and cleans up the installation directory. By default it preserves the registered distro and ProgramData, including offline model files, and disables the service account.
 
-By default, uninstall:
-- Stops both services
-- Removes both services
-- Removes package-owned firewall rules (those with prefix `EnterpriseAI-`)
-- Removes `C:\Program Files\EnterpriseAI` runtime files
-- **Preserves** `C:\ProgramData\EnterpriseAI` (including logs, config, models reference)
-- **Disables** (does not delete) the `svc_EnterpriseAI` service account
-- Does NOT remove model content
+| Option | Effect |
+| --- | --- |
+| -RemoveDistro | Ask the manager to unregister the managed distro. This removes its filesystem. |
+| -RemoveProgramData | Delete the managed ProgramData directory, including models, credentials, and logs stored there. |
+| -RemoveServiceAccount | Delete the managed Windows service account. |
 
-## Optional Parameters
-
-To also remove ProgramData:
-```powershell
-.\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json -RemoveProgramData
-```
-
-To also remove the service account:
-```powershell
-.\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json -RemoveServiceAccount
-```
-
-## Important Notes
-
-- **Model content is never removed** by this script. Model packages must be uninstalled separately.
-- **User client software** (Open WebUI, Continue.dev, etc.) is not managed by this package and will not be removed.
-- Only firewall rules with the `EnterpriseAI-` prefix are removed. Unrelated rules are never touched.
-
-## Log File
-
-Uninstall log: `C:\ProgramData\EnterpriseAI\Logs\Uninstall\uninstall.log`
+The bundled WSL host installation is shared system software. Uninstall manages the EnterpriseSI deployment and its selected data. Review C:\ProgramData\EnterpriseSI\Logs\Uninstall\uninstall.log before removing ProgramData.

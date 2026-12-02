@@ -2,7 +2,7 @@
 
 ## Overview
 
-[Continue.dev](https://continue.dev) is an open-source AI coding assistant for VS Code and JetBrains IDEs. You can connect it to your local EnterpriseAI gateway.
+[Continue.dev](https://continue.dev) is an open-source silicon intern for coding in VS Code and JetBrains IDEs. You can connect it to your local EnterpriseSI gateway.
 
 ## Configuration
 
@@ -12,14 +12,14 @@ Edit your Continue.dev configuration file (`~/.continue/config.json` or via the 
 {
   "models": [
     {
-      "title": "EnterpriseAI - Chat",
+      "title": "EnterpriseSI - Chat",
       "provider": "openai",
       "model": "approved-chat",
       "apiBase": "http://127.0.0.1:4000",
       "apiKey": "<your-api-key>"
     },
     {
-      "title": "EnterpriseAI - Code",
+      "title": "EnterpriseSI - Code",
       "provider": "openai",
       "model": "approved-code",
       "apiBase": "http://127.0.0.1:4000",
@@ -33,7 +33,6 @@ Replace `<your-api-key>` with your actual API key.
 
 ## Notes
 
-- Use `http://127.0.0.1:4000` as the API base — this is the LiteLLM gateway
-- Do not point Continue.dev directly at Ollama (`http://127.0.0.2:11434`)
+- Use `http://127.0.0.1:4000` as the API gateway base URL
 - Available model names depend on what your administrator has approved
 - Model installation is administrator-managed

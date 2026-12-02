@@ -1,152 +1,170 @@
 #Requires -Version 5.1
-<#
-.SYNOPSIS
-    Downloads and stages pinned dependency components for the EnterpriseAI package.
-
-.DESCRIPTION
-    Reads manifest/dependencies.lock.json, downloads pinned upstream components,
-    verifies SHA256 hashes, and stages them into vendor/ directories.
-
-    This script runs ONLY during CI packaging. It must NOT run during endpoint installation.
-
-.PARAMETER LockFilePath
-    Path to dependencies.lock.json. Defaults to manifest/dependencies.lock.json relative to script root.
-
-.PARAMETER OutputPath
-    Root directory where vendor/ directories are located. Defaults to repository root.
-
-.PARAMETER Force
-    Re-download and overwrite existing vendor content.
-
-.NOTES
-    - All versions and hashes must be non-PLACEHOLDER before this script can succeed.
-    - Run on GitHub Actions Windows runner during package build.
-    - Internet access required during CI packaging only; not during endpoint install.
-#>
-
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter()]
     [string]$LockFilePath,
-
-    [Parameter()]
     [string]$OutputPath,
-
-    [Parameter()]
     [switch]$Force
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$ScriptRoot = $PSScriptRoot
 if (-not $LockFilePath) {
-    $LockFilePath = Join-Path (Split-Path $ScriptRoot -Parent) 'manifest\dependencies.lock.json'
+    $LockFilePath = Join-Path (Split-Path $PSScriptRoot -Parent) 'manifest\dependencies.lock.json'
 }
 if (-not $OutputPath) {
-    $OutputPath = Split-Path $ScriptRoot -Parent
+    $OutputPath = Split-Path $PSScriptRoot -Parent
 }
 
-function Write-Log {
+function Write-ESIBuildLog {
     param([string]$Message, [string]$Severity = 'INFO')
-    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-    Write-Host "[$ts] [$Severity] $Message"
+    Write-Host ('[{0}] [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Severity, $Message)
 }
 
-function Get-FileHashSha256 {
-    param([string]$FilePath)
-    return (Get-FileHash -Path $FilePath -Algorithm SHA256).Hash.ToLower()
-}
-
-function Invoke-DownloadWithRetry {
+function Invoke-ESIArtifactDownload {
     param(
         [string]$Url,
-        [string]$DestPath,
-        [int]$MaxRetries = 3
+        [string]$Destination,
+        [string]$ExpectedHash
     )
-    for ($i = 1; $i -le $MaxRetries; $i++) {
-        try {
-            Write-Log "Downloading (attempt $i): $Url"
-            $wc = New-Object System.Net.WebClient
-            $wc.DownloadFile($Url, $DestPath)
+
+    New-Item -Path (Split-Path $Destination -Parent) -ItemType Directory -Force | Out-Null
+
+    if ((Test-Path $Destination -PathType Leaf) -and -not $Force) {
+        if ([string]::IsNullOrWhiteSpace($ExpectedHash)) {
             return
-        } catch {
-            Write-Log "Download attempt $i failed: $($_.Exception.Message)" 'WARN'
-            if ($i -eq $MaxRetries) { throw }
-            Start-Sleep -Seconds (5 * $i)
         }
-    }
-}
-
-try {
-    Write-Log "Reading lock file: $LockFilePath"
-    if (-not (Test-Path $LockFilePath)) {
-        Write-Log "Lock file not found: $LockFilePath" 'ERROR'
-        exit 5
-    }
-
-    $lockContent = Get-Content $LockFilePath -Raw | ConvertFrom-Json
-    $deps = $lockContent.Dependencies
-
-    # Validate no PLACEHOLDER values remain
-    $props = $deps | Get-Member -MemberType NoteProperty | Select-Object -ExpandProperty Name
-    foreach ($depName in $props) {
-        $dep = $deps.$depName
-        if ($dep.Version -eq 'PLACEHOLDER' -or $dep.Sha256 -eq 'PLACEHOLDER') {
-            Write-Log "Dependency '$depName' still has PLACEHOLDER values. Update dependencies.lock.json before building." 'ERROR'
-            exit 5
+        $existingHash = (Get-FileHash -Path $Destination -Algorithm SHA256).Hash.ToLower()
+        if ($existingHash -eq $ExpectedHash.ToLower()) {
+            return
         }
+        Write-ESIBuildLog "Existing artifact hash mismatch; redownloading: $Destination" 'WARN'
     }
 
-    $tempDir = Join-Path $env:TEMP "EnterpriseAI-DependencyBundle-$(Get-Date -Format 'yyyyMMddHHmmss')"
-    New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-
+    $previousProgressPreference = $ProgressPreference
     try {
-        foreach ($depName in $props) {
-            $dep = $deps.$depName
-            Write-Log "Processing dependency: $depName v$($dep.Version)"
-
-            $destDir = Join-Path $OutputPath $dep.VendorPath.Replace('/', '\')
-            if (-not (Test-Path $destDir)) {
-                New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+        $ProgressPreference = 'SilentlyContinue'
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-ESIBuildLog "Downloading $Url (attempt $attempt of 3)"
+            try {
+                Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+                Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+                if (-not [string]::IsNullOrWhiteSpace($ExpectedHash)) {
+                    $actualHash = (Get-FileHash -Path $Destination -Algorithm SHA256).Hash.ToLower()
+                    if ($actualHash -ne $ExpectedHash.ToLower()) {
+                        throw "Hash mismatch for $Destination; expected $ExpectedHash, got $actualHash"
+                    }
+                }
+                return
             }
-
-            $tempFile = Join-Path $tempDir $dep.ArtifactFilename
-
-            # Download
-            if ($PSCmdlet.ShouldProcess($dep.DownloadUrl, "Download $depName")) {
-                Invoke-DownloadWithRetry -Url $dep.DownloadUrl -DestPath $tempFile
-            }
-
-            # Verify hash
-            $actualHash = Get-FileHashSha256 -FilePath $tempFile
-            $expectedHash = $dep.Sha256.ToLower()
-            if ($actualHash -ne $expectedHash) {
-                Write-Log "Hash mismatch for $depName! Expected: $expectedHash  Got: $actualHash" 'ERROR'
-                exit 5
-            }
-            Write-Log "Hash verified for $depName"
-
-            # Extract to vendor directory
-            if ($PSCmdlet.ShouldProcess($destDir, "Extract $depName to vendor")) {
-                # Remove old .gitkeep if present
-                $gitkeep = Join-Path $destDir '.gitkeep'
-                if (Test-Path $gitkeep) { Remove-Item $gitkeep -Force }
-
-                Expand-Archive -Path $tempFile -DestinationPath $destDir -Force
-                Write-Log "Staged $depName to $destDir"
+            catch {
+                if ($attempt -eq 3) {
+                    throw ("Failed to download and verify {0} after 3 attempts: {1}" -f $Destination, $_.Exception.Message)
+                }
+                Write-ESIBuildLog "Download or verification failed; retrying: $($_.Exception.Message)" 'WARN'
+                Start-Sleep -Seconds (2 * $attempt)
             }
         }
+    }
+    finally {
+        $ProgressPreference = $previousProgressPreference
+    }
+}
 
-        Write-Log "All dependencies downloaded, verified, and staged successfully."
+function Test-ESIArtifactHash {
+    param([string]$Path, [string]$ExpectedHash)
 
-    } finally {
-        Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+    if ([string]::IsNullOrWhiteSpace($ExpectedHash)) {
+        return $true
+    }
+    $actual = (Get-FileHash -Path $Path -Algorithm SHA256).Hash.ToLower()
+    if ($actual -ne $ExpectedHash.ToLower()) {
+        throw ("Hash mismatch for {0}: expected {1}, got {2}" -f $Path, $ExpectedHash, $actual)
+    }
+}
+
+$lock = Get-Content $LockFilePath -Raw | ConvertFrom-Json -ErrorAction Stop
+
+foreach ($dependencyName in @($lock.Dependencies.PSObject.Properties.Name)) {
+    $dependency = $lock.Dependencies.$dependencyName
+    $destinationDirectory = Join-Path $OutputPath $dependency.VendorPath.Replace('/', '\')
+    New-Item -Path $destinationDirectory -ItemType Directory -Force | Out-Null
+    $destination = Join-Path $destinationDirectory $dependency.ArtifactFilename
+
+    if ($dependencyName -eq 'WSL') {
+        if (-not $dependency.DownloadUrl) {
+            throw 'WSL dependency is missing DownloadUrl.'
+        }
+        Invoke-ESIArtifactDownload -Url $dependency.DownloadUrl -Destination $destination -ExpectedHash $dependency.Sha256
+        continue
     }
 
-    exit 0
+    if ($dependencyName -eq 'UbuntuRootFS') {
+        if (-not $dependency.Distribution) {
+            throw 'UbuntuRootFS dependency is missing Distribution.'
+        }
+        if ((Test-Path $destination -PathType Leaf) -and -not $Force) {
+            continue
+        }
+        $listing = @(& wsl.exe --list --quiet 2>&1)
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Unable to list WSL distributions.'
+        }
+        $installed = @($listing | ForEach-Object { ($_ -replace "`0", '').Trim() })
+        if ($dependency.Distribution -notin $installed) {
+            & wsl.exe --install -d $dependency.Distribution --no-launch
+            if ($LASTEXITCODE -ne 0) {
+                throw "Unable to install WSL distribution $($dependency.Distribution)."
+            }
+        }
+        & wsl.exe --export $dependency.Distribution $destination
+        if ($LASTEXITCODE -ne 0) {
+            throw "Unable to export WSL distribution $($dependency.Distribution)."
+        }
+        continue
+    }
 
-} catch {
-    Write-Log "Fatal error: $($_.Exception.Message)" 'ERROR'
-    exit 5
+    if ($dependencyName -in @('OllamaImage', 'LiteLLMImage')) {
+        if (-not $dependency.ImageReference) {
+            throw "$dependencyName dependency is missing ImageReference."
+        }
+        if ((Test-Path $destination -PathType Leaf) -and -not $Force) {
+            continue
+        }
+        $wslc = Get-Command wslc.exe -ErrorAction SilentlyContinue
+        if (-not $wslc) {
+            throw 'wslc.exe is required to retrieve and save WSLC image tars.'
+        }
+        & $wslc.Source pull $dependency.ImageReference
+        if ($LASTEXITCODE -ne 0) {
+            throw "Unable to pull $($dependency.ImageReference)."
+        }
+        & $wslc.Source image save --output $destination $dependency.ImageReference
+        if ($LASTEXITCODE -ne 0) {
+            throw "Unable to save $($dependency.ImageReference)."
+        }
+        continue
+    }
+
+    if ($dependencyName -eq 'RuntimeBroker') {
+        if ((Test-Path $destination -PathType Leaf) -and -not $Force) {
+            continue
+        }
+        $go = Get-Command go.exe -ErrorAction SilentlyContinue
+        if (-not $go) {
+            throw 'Go is required to build EnterpriseSI-Manager.exe when it is absent.'
+        }
+        Push-Location (Join-Path $OutputPath 'runtime-broker')
+        try {
+            & $go.Source build -trimpath -ldflags '-s -w' -o $destination './cmd/enterprise-si-manager'
+            if ($LASTEXITCODE -ne 0) {
+                throw 'EnterpriseSI-Manager broker build failed.'
+            }
+        }
+        finally {
+            Pop-Location
+        }
+    }
 }
+
+Write-ESIBuildLog 'Offline package dependencies staged successfully.'

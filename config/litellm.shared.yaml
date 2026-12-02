@@ -1,0 +1,14 @@
+# Managed WSLC gateway settings shared by install and repair.
+# The runtime supplies the model list, listener settings, and secret.
+general_settings:
+  master_key: "os.environ/LITELLM_MASTER_KEY"
+  debug: false
+  telemetry: false
+  drop_params: false
+
+litellm_settings:
+  set_verbose: false
+
+router_settings:
+  routing_strategy: "simple-shuffle"
+  allowed_fails: 0

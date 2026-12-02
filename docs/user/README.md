@@ -1,26 +1,14 @@
-# EnterpriseAI — User Documentation
+# Connect to EnterpriseSI
 
-## Overview
+EnterpriseSI lets you use language models running on your workstation. To connect an editor, chat app, or other client, you need:
 
-This directory contains end-user documentation for connecting to the EnterpriseAI Local Runtime and Gateway.
+1. **Gateway URL:** http://127.0.0.1:4000/v1.
+2. **API key:** Ask your administrator for the managed package key.
+3. **Model name:** Use an alias listed by your gateway. A managed alias might be approved-chat.
 
-## Contents
-
-| Document | Description |
-|----------|-------------|
-| [connecting-clients.md](connecting-clients.md) | How to connect OpenAI-compatible clients |
-| [api-key-use.md](api-key-use.md) | How to use the API key |
-| [continue-dev.md](continue-dev.md) | Continue.dev configuration example |
-| [open-webui.md](open-webui.md) | Open WebUI connection example |
-
-## Important Notes
-
-- Connect to **LiteLLM only** at `http://127.0.0.1:4000`
-- An API key is required for all requests
-- Available model aliases are managed by your administrator
-- Model installation is administrator-managed; users cannot install or pull models
-- Ollama is a backend service — do not connect to it directly
-
-## Getting Your API Key
-
-Contact your system administrator to obtain the LiteLLM API key for your workstation.
+| Client or task | Guide |
+| --- | --- |
+| An app that accepts an OpenAI-compatible URL | [Connect a client](connecting-clients.md) |
+| API key setup | [Use an API key](api-key-use.md) |
+| Continue in an editor | [Set up Continue](continue-dev.md) |
+| Browser chat | [Use Open WebUI](open-webui.md) |

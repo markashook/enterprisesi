@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Pester tests for EnterpriseAI firewall module.
+    Pester tests for EnterpriseSI firewall module.
 #>
 
 $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Firewall.psm1'
+$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Firewall.psm1'
 
 BeforeAll {
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Firewall.psm1'
+    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Firewall.psm1'
     $FirewallPolicy = Join-Path $script:RepoRoot 'config\firewall.policy.json'
 
     if (Test-Path $script:ModulePath) {
@@ -26,10 +26,10 @@ Describe 'Firewall - Policy file' {
         { Get-Content $FirewallPolicy -Raw | ConvertFrom-Json } | Should -Not -Throw
     }
 
-    It 'All firewall rule names use EnterpriseAI- prefix' {
+    It 'All firewall rule names use EnterpriseSI- prefix' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
         foreach ($rule in $policy.Rules) {
-            $rule.Name | Should -BeLike 'EnterpriseAI-*' -Because "all package firewall rules must use the EnterpriseAI- prefix"
+            $rule.Name | Should -BeLike 'EnterpriseSI-*' -Because "all package firewall rules must use the EnterpriseSI- prefix"
         }
     }
 
@@ -41,20 +41,18 @@ Describe 'Firewall - Policy file' {
         $litellmBlockRule | Should -Not -BeNullOrEmpty
     }
 
-    It 'Firewall policy has Ollama inbound block rule' {
+    It 'Firewall policy has no Ollama host firewall rule' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaBlockRule = $policy.Rules | Where-Object {
-            $_.Name -like '*Ollama*Inbound*Block*' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block'
-        }
-        $ollamaBlockRule | Should -Not -BeNullOrEmpty
+        $ollamaRules = $policy.Rules | Where-Object { $_.Name -like '*Ollama*' }
+        $ollamaRules | Should -BeNullOrEmpty
     }
 
-    It 'Firewall policy has Ollama outbound block rule' {
+    It 'Firewall policy does not publish Ollama port 11434' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaOutboundBlock = $policy.Rules | Where-Object {
-            $_.Name -like '*Ollama*Outbound*Block*' -and $_.Direction -eq 'Outbound' -and $_.Action -eq 'Block'
+        $ollamaPortRules = $policy.Rules | Where-Object {
+            $_.LocalPort -eq 11434 -or $_.RemotePort -eq 11434
         }
-        $ollamaOutboundBlock | Should -Not -BeNullOrEmpty
+        $ollamaPortRules | Should -BeNullOrEmpty
     }
 
     It 'LiteLLM rules target port 4000' {
@@ -68,14 +66,9 @@ Describe 'Firewall - Policy file' {
         }
     }
 
-    It 'Ollama inbound rules target port 11434' {
+    It 'Firewall policy contains no Ollama host port rules' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaInboundRules = $policy.Rules | Where-Object {
-            $_.Name -like '*Ollama*' -and $_.Direction -eq 'Inbound' -and $_.LocalPort
-        }
-        foreach ($rule in $ollamaInboundRules) {
-            $rule.LocalPort | Should -Be 11434
-        }
+        ($policy.Rules | Where-Object { $_.Name -like '*Ollama*' -or $_.LocalPort -eq 11434 }) | Should -BeNullOrEmpty
     }
 }
 
@@ -88,33 +81,33 @@ Describe 'Firewall - Module' {
         { Import-Module $script:ModulePath -Force } | Should -Not -Throw
     }
 
-    It 'New-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name New-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'New-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name New-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Test-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Test-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Test-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Test-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Repair-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Repair-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Repair-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Repair-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Remove-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Remove-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Remove-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Remove-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 }
 
 Describe 'Firewall - Security requirements' {
-    It 'Config default endpoints are loopback-only' {
-        $configPath = Join-Path $script:RepoRoot 'config\enterpriseai.package.json'
+    It 'LiteLLM endpoint is loopback-only and Ollama is internal-only' {
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
-        $config.OllamaEndpoint | Should -Match '^http://127\.'
+        $config.OllamaEndpoint | Should -Be 'http://EnterpriseSI-Ollama:11434'
     }
 
     It 'Config RuntimeModelPullsEnabled is false by default' {
-        $configPath = Join-Path $script:RepoRoot 'config\enterpriseai.package.json'
+        $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.RuntimeModelPullsEnabled | Should -Be $false
     }

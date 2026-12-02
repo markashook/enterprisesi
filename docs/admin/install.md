@@ -1,68 +1,27 @@
-# Installation Guide
+# Install the managed WSLC package
 
-## Prerequisites
+Use an elevated 64-bit PowerShell session from the extracted, verified release package. The target must support the bundled WSL version and WSLC and have hardware virtualization available. [MECM application notes](../../packaging/mecm/application-notes.md) describe deployment through Configuration Manager.
 
-- Windows 10 (build 17763 / 1809) or later, or Windows Server 2019 or later
-- x64 architecture
-- Local administrator privileges
-- Package content source accessible (from distribution point or local path)
-- Internet access: **NOT required** — the package is offline-installable
-
-## MECM/SCCM Deployment
-
-See `packaging/mecm/application-notes.md` for full MECM/SCCM application setup instructions.
-
-**Install command:**
-```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
-```
-
-## Manual Installation
-
-1. Extract the release ZIP to a local directory.
-2. Open an elevated PowerShell session.
-3. Navigate to the extracted directory.
-4. Run the install script:
+The installer checks the package, installs the bundled WSL MSI if WSLC is missing, and enables Virtual Machine Platform using local Windows feature content. If Windows needs to restart, the installer exits with code 3010 before configuring the broker. Restart and rerun the same install command to complete deployment. [Microsoft WSL offline installation](https://learn.microsoft.com/en-us/windows/wsl/install#offline-install)
 
 ```powershell
-.\scripts\Install-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+.\scripts\Install-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 ```
 
-To provide a service account password:
-```powershell
-$pw = Read-Host -AsSecureString "Service account password"
-.\scripts\Install-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json -ServiceAccountPassword $pw
-```
-
-## What the Install Does
-
-1. Validates arguments and package configuration
-2. Validates package integrity (SHA256 hashes)
-3. Creates required directories under `C:\Program Files\EnterpriseAI` and `C:\ProgramData\EnterpriseAI`
-4. Stages runtime files (Ollama, Python, LiteLLM) from the vendor directory
-5. Creates or repairs the `svc_EnterpriseAI` local service account
-6. Applies filesystem ACLs
-7. Writes the LiteLLM API key to `C:\ProgramData\EnterpriseAI\Secrets`
-8. Renders Ollama and LiteLLM configuration from templates
-9. Creates Windows services (`EnterpriseAI-Ollama`, `EnterpriseAI-LiteLLM`)
-10. Configures service recovery (auto-restart on failure)
-11. Creates package firewall rules (`EnterpriseAI-*`)
-12. Starts both services
-13. Runs post-install validation
-14. Writes package state to registry
-
-## Post-Install Validation
-
-After installation, run the validation script to verify correct configuration:
+Supply the service-account password and gateway key through the approved deployment mechanism if using managed values. The parameters are SecureString values. For a manual install, prompt locally instead of embedding credentials in the command:
 
 ```powershell
-.\scripts\Test-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
+$password = Read-Host -AsSecureString 'Service account password'
+$key = Read-Host -AsSecureString 'API gateway key'
+.\scripts\Install-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json -ServiceAccountPassword $password -LiteLLMApiKey $key
 ```
 
-## Log File
+The installer stages the bundled Ubuntu rootfs, WSLC image tars, and management executable, applies host permissions and firewall rules, and starts EnterpriseSI-Manager. The manager imports the distro and images and starts the WSLC containers. The installer validates the deployment before recording the installed version. Deliver model contents separately using the [offline model policy](model-policy.md).
 
-Install log: `C:\ProgramData\EnterpriseAI\Logs\Install\install.log`
+When upgrading, use the new package configuration. Install or repair replaces the previous default management service. It renames the previous default access group if the new group is absent, preserving its membership. If both groups already exist, review which users should have access to the new group. The WSL distro and offline models stay in place.
 
-## Troubleshooting
+```powershell
+.\scripts\Test-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
+```
 
-See [troubleshooting.md](troubleshooting.md) for common issues and resolutions.
+Check C:\ProgramData\EnterpriseSI\Logs\Install\install.log and run an authenticated chat with an approved installed model before accepting the deployment.

@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:EAILogFilePath = $null
-$script:EAILogWriter = $null
-$script:EAILogInitialized = $false
-$script:EAILogLevels = @('INFO', 'WARN', 'ERROR', 'DEBUG')
+$script:ESILogFilePath = $null
+$script:ESILogWriter = $null
+$script:ESILogInitialized = $false
+$script:ESILogLevels = @('INFO', 'WARN', 'ERROR', 'DEBUG')
 
-function Protect-EAILogMessage {
+function Protect-ESILogMessage {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -34,7 +34,7 @@ function Protect-EAILogMessage {
     return $sanitized.Replace([Environment]::NewLine, ' ')
 }
 
-function Initialize-EAILog {
+function Initialize-ESILog {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -43,33 +43,33 @@ function Initialize-EAILog {
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$LogFileName = 'EnterpriseAI.log',
+        [string]$LogFileName = 'EnterpriseSI.log',
 
         [Parameter()]
         [switch]$Force
     )
 
-    if ($script:EAILogInitialized -and -not $Force.IsPresent) {
-        return $script:EAILogFilePath
+    if ($script:ESILogInitialized -and -not $Force.IsPresent) {
+        return $script:ESILogFilePath
     }
 
-    if ($script:EAILogInitialized -and $Force.IsPresent) {
-        Close-EAILog
+    if ($script:ESILogInitialized -and $Force.IsPresent) {
+        Close-ESILog
     }
 
     if (-not (Test-Path -LiteralPath $LogDirectory -PathType Container)) {
         New-Item -Path $LogDirectory -ItemType Directory -Force | Out-Null
     }
 
-    $script:EAILogFilePath = Join-Path -Path $LogDirectory -ChildPath $LogFileName
+    $script:ESILogFilePath = Join-Path -Path $LogDirectory -ChildPath $LogFileName
     $fileMode = [System.IO.FileMode]::Append
-    if ($Force.IsPresent -and -not (Test-Path -LiteralPath $script:EAILogFilePath -PathType Leaf)) {
+    if ($Force.IsPresent -and -not (Test-Path -LiteralPath $script:ESILogFilePath -PathType Leaf)) {
         $fileMode = [System.IO.FileMode]::Create
     }
 
     $encoding = New-Object System.Text.UTF8Encoding($false)
     $stream = New-Object System.IO.FileStream(
-        $script:EAILogFilePath,
+        $script:ESILogFilePath,
         $fileMode,
         [System.IO.FileAccess]::Write,
         [System.IO.FileShare]::Read
@@ -77,14 +77,14 @@ function Initialize-EAILog {
     $writer = New-Object System.IO.StreamWriter($stream, $encoding)
     $writer.AutoFlush = $true
 
-    $script:EAILogWriter = $writer
-    $script:EAILogInitialized = $true
+    $script:ESILogWriter = $writer
+    $script:ESILogInitialized = $true
 
-    Write-EAILog -Severity INFO -Message ('Initialized log file at {0}' -f $script:EAILogFilePath)
-    return $script:EAILogFilePath
+    Write-ESILog -Severity INFO -Message ('Initialized log file at {0}' -f $script:ESILogFilePath)
+    return $script:ESILogFilePath
 }
 
-function Write-EAILog {
+function Write-ESILog {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -96,12 +96,12 @@ function Write-EAILog {
         [string]$Message
     )
 
-    if ($script:EAILogLevels -notcontains $Severity) {
+    if ($script:ESILogLevels -notcontains $Severity) {
         throw 'Unsupported log severity.'
     }
 
     $timestamp = [DateTimeOffset]::Now.ToString('yyyy-MM-ddTHH:mm:ss.fffK')
-    $safeMessage = Protect-EAILogMessage -Message $Message
+    $safeMessage = Protect-ESILogMessage -Message $Message
     $entry = '{0} [{1}] {2}' -f $timestamp, $Severity, $safeMessage
 
     switch ($Severity) {
@@ -115,29 +115,29 @@ function Write-EAILog {
         Write-Host $entry
     }
 
-    if ($script:EAILogInitialized -and $null -ne $script:EAILogWriter) {
-        $script:EAILogWriter.WriteLine($entry)
+    if ($script:ESILogInitialized -and $null -ne $script:ESILogWriter) {
+        $script:ESILogWriter.WriteLine($entry)
     }
 }
 
-function Close-EAILog {
+function Close-ESILog {
     [CmdletBinding()]
     param()
 
-    if ($script:EAILogInitialized -and $null -ne $script:EAILogWriter) {
+    if ($script:ESILogInitialized -and $null -ne $script:ESILogWriter) {
         try {
-            $script:EAILogWriter.Flush()
-            $script:EAILogWriter.Dispose()
+            $script:ESILogWriter.Flush()
+            $script:ESILogWriter.Dispose()
         }
         finally {
-            $script:EAILogWriter = $null
-            $script:EAILogInitialized = $false
+            $script:ESILogWriter = $null
+            $script:ESILogInitialized = $false
         }
     }
 
-    if ($null -ne $script:EAILogFilePath) {
-        Write-Host ('Closed log file {0}' -f $script:EAILogFilePath)
+    if ($null -ne $script:ESILogFilePath) {
+        Write-Host ('Closed log file {0}' -f $script:ESILogFilePath)
     }
 }
 
-Export-ModuleMember -Function Initialize-EAILog, Write-EAILog, Close-EAILog
+Export-ModuleMember -Function Initialize-ESILog, Write-ESILog, Close-ESILog

@@ -1,99 +1,29 @@
-# EnterpriseAI Local Runtime and Gateway
+# Enterprise Silicon Intern
 
-A Microsoft Configuration Manager (MECM/SCCM) compatible Windows deployment package that installs and manages a workstation-local AI runtime and gateway stack on enterprise developer workstations.
+EnterpriseSI runs language models locally on Windows workstations. Developers can connect an editor or chat client to ask questions about code, draft tests, or explain build errors.
 
-## What This Package Does
+## Choose a deployment
 
-- Installs **Ollama** as a protected local model inference service (`EnterpriseAI-Ollama`)
-- Installs **LiteLLM** as an OpenAI-compatible AI gateway (`EnterpriseAI-LiteLLM`)
-- Configures both services to bind on loopback addresses only
-- Enforces API key authentication on the LiteLLM endpoint
-- Restricts access to only approved model aliases
-- Manages service accounts, ACLs, and Windows Firewall rules
-- Supports silent install, repair, and uninstall via MECM/SCCM
+| Goal | Start here |
+| --- | --- |
+| Deploy to managed workstations | Use the [managed WSLC package](docs/admin/README.md). Microsoft Configuration Manager (MECM) distributes the offline package. |
+| Connect a client to an existing installation | Use the [client setup guide](docs/user/README.md). You need the gateway URL, an API key, and an available model name. |
 
-## Architecture
+## How it works
 
-```
-User AI Client (Continue.dev, Open WebUI, etc.)
-      │
-      │  http://127.0.0.1:4000  (requires API key)
-      ▼
- LiteLLM  [EnterpriseAI-LiteLLM]
-      │
-      │  http://127.0.0.2:11434  (internal only)
-      ▼
-  Ollama  [EnterpriseAI-Ollama]
-      │
-      ▼
-C:\ProgramData\EnterpriseAI\Models
-```
+1. A client sends your request to the **API gateway** at http://127.0.0.1:4000/v1 on your workstation. The gateway checks your API key and chooses the model you requested.
+2. The **model runtime** runs the model and sends its response back through the gateway. The runtime stays inside the container network.
+3. In the managed package, **EnterpriseSI-Manager** is the Windows service that supervises the containers. It uses **WSLC**, the container runtime supplied with the Windows Subsystem for Linux.
 
-**Users connect only to LiteLLM.** Ollama is a protected backend service.
+The managed package is in development. Use a managed WSLC installation to validate offline packaging, Windows permissions, and the management service.
 
-## Quick Start
+## Repository guide
 
-### MECM/SCCM Deployment
+| Location | Contents |
+| --- | --- |
+| [Managed scripts](scripts/) and [runtime broker](runtime-broker/) | Windows installation, repair, and container management |
+| [Shared and managed configuration](config/) | Gateway settings, approved models, and managed package policy |
+| [Packaging workflow](docs/ci/release-process.md) | How to build and verify the offline package |
+| [Engineering program](docs/engineering/use-case-catalog.md) | Use cases, [target architecture](docs/engineering/architecture.md), and [roadmap](docs/engineering/roadmap.md) |
 
-See [`packaging/mecm/application-notes.md`](packaging/mecm/application-notes.md) for full setup instructions.
-
-| Command | Script |
-|---------|--------|
-| Install | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json` |
-| Repair | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json` |
-| Uninstall | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json` |
-
-### Post-Install Validation
-
-```powershell
-.\scripts\Test-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
-```
-
-## Default Endpoints
-
-| Endpoint | Address | Access |
-|----------|---------|--------|
-| LiteLLM (user-facing) | `http://127.0.0.1:4000` | Requires API key |
-| Ollama (backend only) | `http://127.0.0.2:11434` | Internal only |
-
-## Requirements
-
-- Windows 10 (build 17763) or later / Windows Server 2019 or later
-- x64 architecture
-- Local administrator privileges for install/repair/uninstall
-- No Internet access required at install time (offline-installable)
-
-## Documentation
-
-- **Administrators:** [`docs/admin/`](docs/admin/)
-- **Users:** [`docs/user/`](docs/user/)
-- **CI/CD:** [`docs/ci/`](docs/ci/)
-- **Design intent:** [`INTENT.md`](INTENT.md)
-- **Security policy:** [`SECURITY.md`](SECURITY.md)
-
-## Repository Structure
-
-```
-.
-├── INTENT.md              # Design intent for maintainers
-├── config/                # Configuration templates
-├── scripts/               # Install, repair, uninstall, detection, validation
-│   └── modules/           # Reusable PowerShell modules
-├── packaging/             # Build scripts and MECM/SCCM files
-├── vendor/                # Vendored upstream components (populated by CI)
-├── manifest/              # Dependency lockfile, hashes, SBOM
-├── docs/                  # Administrator and user documentation
-├── tests/                 # Pester test scaffolding
-└── .github/workflows/     # CI, package, and release workflows
-```
-
-## Security
-
-This package does not:
-- Install AI models (model content is a separate package)
-- Expose services to the LAN
-- Allow arbitrary model pulls by default
-- Commit plaintext secrets
-
-See [`SECURITY.md`](SECURITY.md) and [`docs/admin/threat-model.md`](docs/admin/threat-model.md) for details.
-
+See the [security policy](SECURITY.md) for the managed deployment's trust boundaries.
