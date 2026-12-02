@@ -1,4 +1,4 @@
-# EnterpriseSI
+# Enterprise Silicon Intern
 
 EnterpriseSI runs language models locally on Windows workstations. Developers can connect an editor or chat client to ask questions about code, draft tests, or explain build errors.
 
