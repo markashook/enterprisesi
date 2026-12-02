@@ -1,8 +1,8 @@
-# Enterprise AI software engineering use-case catalog
+# EnterpriseSI software engineering use-case catalog
 
 **Status:** Proposed · **Scope:** 53 use cases across 10 engineering domains
 
-Enterprise AI would provide a centrally managed, self-hosted set of LLM capabilities that software engineering teams can reuse for implementation, quality, delivery, and knowledge access. A shared inference API, common evaluation, and consistent governance would let teams build on the same platform. See the [target architecture](architecture.md) and [roadmap and evaluation plan](roadmap.md).
+EnterpriseSI would provide a centrally managed, self-hosted set of LLM capabilities that software engineering teams can reuse for implementation, quality, delivery, and knowledge access. A shared inference API, common evaluation, and consistent governance would let teams build on the same platform. See the [target architecture](architecture.md) and [roadmap and evaluation plan](roadmap.md).
 
 ## Capability tiers
 

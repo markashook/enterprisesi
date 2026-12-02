@@ -1,40 +1,31 @@
-# EnterpriseSI agent entry point
+# EnterpriseSI repository instructions
 
-Use this entry point for repository work. Read the
-[protocol index](.agents/README.md), then load only the protocol sections relevant
-to the task. The `.agents/` documents are linked operating guidance, not executable
-hooks or automatically discovered custom agents.
+## Working in this repository
 
-## Non-negotiable project boundaries
+- Read Git status and the relevant source before editing. Preserve existing changes and staging. Keep changes scoped to the task and resolve conflicting edits with the user.
+- Trace behavior through the normal entry points, callers, configuration, and tests. Reuse existing implementation. Preserve PowerShell 5.1 compatibility, argument quoting, and native-command exit handling.
+- Treat implementation and test evidence as authoritative for current behavior. Surface discrepancies with documentation and resolve them within the task. Keep operating procedures in the [administrator guide](docs/admin/README.md) and release guidance in the [release guide](docs/ci/release-process.md).
 
-- Distinguish the **native Windows/MECM package** from the **online WSL2 lab
-  stack**. Do not transfer security, installation, or lifecycle guarantees
-  between them. See [architecture](.agents/architecture.md).
-- Inspect the current files and Git status before editing. The worktree can
-  contain valuable uncommitted and untracked implementation. Preserve it.
-- Keep user-facing host listeners loopback-only. Route inference through
-  authenticated LiteLLM; do not publish the container Ollama backend.
-- Never commit credentials or inspect runtime databases, caches, model blobs,
-  `.env` files, or virtual environments merely to understand the code.
-- Treat installs, elevation, daemon restarts, model downloads, migrations,
-  release publication, and destructive operations as operational actions,
-  not ordinary tests. Follow [safety gates](.agents/safety.md).
+## Managed MECM/WSLC contract
 
-## Delivery contract
+- Windows hosts the EnterpriseSI-Manager management service, service identity, permissions, and firewall policy. The model runtime and API gateway run in WSLC containers. Keep install, repair, uninstall, detection, and validation consistent across [scripts](scripts/) and [MECM packaging](packaging/mecm/).
+- Publish the authenticated API gateway only on host loopback at 127.0.0.1:4000. Keep the model runtime on the internal WSLC network and route only approved model aliases. Install and repair consume the same [gateway settings](config/litellm.shared.yaml).
+- Use the bundled WSL installer and local Windows feature content. Preserve restart handling and default ProgramData and distro retention. Model files are delivered separately through the [offline model policy](docs/admin/model-policy.md).
+- Keep the [architecture](docs/engineering/architecture.md) and affected operating instructions aligned when changing these contracts.
 
-1. Establish the affected deployment path, current behavior, and measurable
-   acceptance criteria.
-2. Follow [the change workflow](.agents/workflow.md); implement complete,
-   focused changes using existing conventions.
-3. Run the smallest relevant checks from [validation](.agents/validation.md).
-   A parser check, mock, or Compose render is not a working deployment.
-4. Update directly affected documentation. Keep Windows-package and container
-   instructions explicitly scoped.
-5. Report what changed, checks actually run, remaining risks, and operational
-   actions not performed. Do not imply a release or GPU deployment was verified
-   without that evidence.
+## Operational boundaries
 
-Repository documentation and implementation are the evidence for technical
-claims; protocol documents do not replace them. If they disagree, identify the
-discrepancy and resolve it within the task rather than silently assuming either
-is correct.
+- Source changes and isolated checks can proceed within task scope. System installation, elevation, Windows feature changes, service restarts, image or model downloads, and live deployments need task-specific authorization.
+- Before changing data retention, permissions, network exposure, or publishing a release, confirm the target, impact, and recovery plan. For migration, preserve backups, verify source and destination, and stop concurrent writers. Avoid overwriting populated destinations and verify partial failures before retrying.
+- Keep secrets and private source out of external services, commits, logs, and examples. Use synthetic credentials in tests. Skip local environment files, token-bearing configuration, runtime databases, downloaded models, and caches during ordinary inspection. Use the [private reporting procedure](SECURITY.md) for vulnerabilities.
+
+## Verification
+
+- Use the smallest check that exercises the changed behavior. Inspect PowerShell parser errors explicitly. For Pester, use version 5 or newer and require a nonzero test count with no failures. Use the [CI workflow](.github/workflows/ci.yml) and [Pester suites](tests/Pester/) for the current checks.
+- For documentation changes, verify relative links, command paths, and whitespace. Check new files as well as the tracked diff.
+- For managed lifecycle changes, verify permissions, named-pipe authorization, loopback bindings, API-key enforcement, authenticated inference, and retention on an authorized isolated Windows target as applicable. Report the evidence level and interpret PASS, WARN, FAIL, and SKIP alongside the process exit code.
+
+## Release and handoff
+
+- Keep release tag and version consistent. Require approved image digests, verified artifact hashes, and the expected package contents. Review SBOM coverage and smoke-test the offline package on a compatible isolated workstation before publication. Follow the [supply-chain guide](docs/ci/supply-chain.md).
+- Report what changed, the checks actually run, and any remaining blocker or validation limit. Get explicit authorization before committing or publishing.

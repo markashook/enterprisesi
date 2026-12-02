@@ -8,8 +8,8 @@
       "Protocol": "TCP",
       "LocalPort": 4000,
       "RemoteAddress": "any",
-      "Description": "Block non-loopback inbound to LiteLLM. Loopback binding is the primary protection; this rule adds defense-in-depth.",
-      "Note": "Windows Firewall may not enforce per-process loopback rules in all configurations. See INTENT.md section 11."
+      "Description": "Block TCP 4000 inbound as configured by the package. LiteLLM is published on host loopback.",
+      "Note": "Windows Firewall may not enforce per-process loopback rules in all configurations. See docs/admin/firewall.md."
     },
     {
       "Name": "EnterpriseSI-LiteLLM-Inbound-Allow-Loopback",
@@ -21,5 +21,5 @@
       "Description": "Allow loopback inbound to LiteLLM"
     }
   ],
-  "Note": "Rules with Action=Block for TCP 4000/11434 inbound provide defense-in-depth. The primary isolation mechanism is the loopback-only binding (127.0.0.1 and 127.0.0.2). Windows Firewall limitations are documented in INTENT.md."
+  "Note": "LiteLLM is published on host loopback. Ollama uses the internal WSLC network. See docs/admin/firewall.md for host firewall scope."
 }

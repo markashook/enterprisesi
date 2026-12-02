@@ -1,4 +1,4 @@
-module github.com/markashook/enterpriseai/runtime-broker
+module github.com/markashook/enterprisesi/runtime-broker
 
 go 1.26.0
 

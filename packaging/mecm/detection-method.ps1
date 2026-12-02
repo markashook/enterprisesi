@@ -28,8 +28,8 @@ $ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
 $ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
 $OllamaServiceName = 'EnterpriseSI-Ollama'
 $LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
-$RuntimeServiceName = 'EnterpriseSI-Runtime'
-$RuntimePipeName = 'EnterpriseSI-Runtime'
+$RuntimeServiceName = 'EnterpriseSI-Manager'
+$RuntimePipeName = 'EnterpriseSI-Manager'
 $VersionFile = Join-Path $ExpectedInstallRoot 'VERSION'
 
 function Get-ExpectedVersion {

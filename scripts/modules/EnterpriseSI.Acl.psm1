@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-function New-EAIAccessRuleSpec {
+function New-ESIAccessRuleSpec {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -22,7 +22,7 @@ function New-EAIAccessRuleSpec {
     }
 }
 
-function Get-EAIAclSpecification {
+function Get-ESIAclSpecification {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -38,47 +38,47 @@ function Get-EAIAclSpecification {
     switch ($Profile) {
         'InstallRoot' {
             return @(
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute),
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute),
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
             )
         }
         'ProgramData' {
             return @(
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute),
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute),
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
             )
         }
         'Secrets' {
             return @(
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::Read)
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::Read)
             )
         }
         'Logs' {
             return @(
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]'ReadAndExecute, Write, Synchronize'),
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]'ReadAndExecute, Write, Synchronize'),
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
             )
         }
         'Models' {
             return @(
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
-                New-EAIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute),
-                New-EAIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Administrators' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity 'NT AUTHORITY\SYSTEM' -Rights ([System.Security.AccessControl.FileSystemRights]::FullControl),
+                New-ESIAccessRuleSpec -Identity $serviceIdentity -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute),
+                New-ESIAccessRuleSpec -Identity 'BUILTIN\Users' -Rights ([System.Security.AccessControl.FileSystemRights]::ReadAndExecute)
             )
         }
     }
 }
 
-function Set-EAIAclProfile {
+function Set-ESIAclProfile {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -101,7 +101,7 @@ function Set-EAIAclProfile {
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)
 
-    foreach ($spec in (Get-EAIAclSpecification -Profile $Profile -ServiceAccountName $ServiceAccountName)) {
+    foreach ($spec in (Get-ESIAclSpecification -Profile $Profile -ServiceAccountName $ServiceAccountName)) {
         $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
             $spec.Identity,
             $spec.Rights,
@@ -116,7 +116,7 @@ function Set-EAIAclProfile {
     return $true
 }
 
-function Set-EAIInstallRootAcl {
+function Set-ESIInstallRootAcl {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -128,10 +128,10 @@ function Set-EAIInstallRootAcl {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    Set-EAIAclProfile -Path $InstallRoot -Profile InstallRoot -ServiceAccountName $ServiceAccountName
+    Set-ESIAclProfile -Path $InstallRoot -Profile InstallRoot -ServiceAccountName $ServiceAccountName
 }
 
-function Set-EAIProgramDataAcl {
+function Set-ESIProgramDataAcl {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -143,10 +143,10 @@ function Set-EAIProgramDataAcl {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    Set-EAIAclProfile -Path $ProgramDataRoot -Profile ProgramData -ServiceAccountName $ServiceAccountName
+    Set-ESIAclProfile -Path $ProgramDataRoot -Profile ProgramData -ServiceAccountName $ServiceAccountName
 }
 
-function Set-EAISecretsAcl {
+function Set-ESISecretsAcl {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -158,10 +158,10 @@ function Set-EAISecretsAcl {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    Set-EAIAclProfile -Path $SecretsPath -Profile Secrets -ServiceAccountName $ServiceAccountName
+    Set-ESIAclProfile -Path $SecretsPath -Profile Secrets -ServiceAccountName $ServiceAccountName
 }
 
-function Set-EAILogsAcl {
+function Set-ESILogsAcl {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -173,10 +173,10 @@ function Set-EAILogsAcl {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    Set-EAIAclProfile -Path $LogsPath -Profile Logs -ServiceAccountName $ServiceAccountName
+    Set-ESIAclProfile -Path $LogsPath -Profile Logs -ServiceAccountName $ServiceAccountName
 }
 
-function Set-EAIModelsAcl {
+function Set-ESIModelsAcl {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -188,10 +188,10 @@ function Set-EAIModelsAcl {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    Set-EAIAclProfile -Path $ModelsPath -Profile Models -ServiceAccountName $ServiceAccountName
+    Set-ESIAclProfile -Path $ModelsPath -Profile Models -ServiceAccountName $ServiceAccountName
 }
 
-function Test-EAIAclCompliant {
+function Test-ESIAclCompliant {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -213,7 +213,7 @@ function Test-EAIAclCompliant {
 
     $acl = Get-Acl -Path $Path
     $rules = @($acl.Access)
-    $expectedRules = Get-EAIAclSpecification -Profile $Profile -ServiceAccountName $ServiceAccountName
+    $expectedRules = Get-ESIAclSpecification -Profile $Profile -ServiceAccountName $ServiceAccountName
 
     foreach ($expected in $expectedRules) {
         $matches = $rules | Where-Object {
@@ -241,7 +241,7 @@ function Test-EAIAclCompliant {
     return [pscustomobject]@{ Path = $Path; Profile = $Profile; State = 'PASS'; Message = 'ACL matches the expected baseline.' }
 }
 
-function Repair-EAIAcls {
+function Repair-ESIAcls {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -257,12 +257,12 @@ function Repair-EAIAcls {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    Set-EAIInstallRootAcl -InstallRoot $InstallRoot -ServiceAccountName $ServiceAccountName | Out-Null
-    Set-EAIProgramDataAcl -ProgramDataRoot $ProgramDataRoot -ServiceAccountName $ServiceAccountName | Out-Null
-    Set-EAISecretsAcl -SecretsPath (Join-Path -Path $ProgramDataRoot -ChildPath 'Secrets') -ServiceAccountName $ServiceAccountName | Out-Null
-    Set-EAILogsAcl -LogsPath (Join-Path -Path $ProgramDataRoot -ChildPath 'Logs') -ServiceAccountName $ServiceAccountName | Out-Null
-    Set-EAIModelsAcl -ModelsPath (Join-Path -Path $ProgramDataRoot -ChildPath 'Models') -ServiceAccountName $ServiceAccountName | Out-Null
+    Set-ESIInstallRootAcl -InstallRoot $InstallRoot -ServiceAccountName $ServiceAccountName | Out-Null
+    Set-ESIProgramDataAcl -ProgramDataRoot $ProgramDataRoot -ServiceAccountName $ServiceAccountName | Out-Null
+    Set-ESISecretsAcl -SecretsPath (Join-Path -Path $ProgramDataRoot -ChildPath 'Secrets') -ServiceAccountName $ServiceAccountName | Out-Null
+    Set-ESILogsAcl -LogsPath (Join-Path -Path $ProgramDataRoot -ChildPath 'Logs') -ServiceAccountName $ServiceAccountName | Out-Null
+    Set-ESIModelsAcl -ModelsPath (Join-Path -Path $ProgramDataRoot -ChildPath 'Models') -ServiceAccountName $ServiceAccountName | Out-Null
     return $true
 }
 
-Export-ModuleMember -Function Set-EAIInstallRootAcl, Set-EAIProgramDataAcl, Set-EAISecretsAcl, Set-EAILogsAcl, Set-EAIModelsAcl, Test-EAIAclCompliant, Repair-EAIAcls
+Export-ModuleMember -Function Set-ESIInstallRootAcl, Set-ESIProgramDataAcl, Set-ESISecretsAcl, Set-ESILogsAcl, Set-ESIModelsAcl, Test-ESIAclCompliant, Repair-ESIAcls

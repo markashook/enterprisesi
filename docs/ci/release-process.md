@@ -4,8 +4,7 @@
 
 This directory contains documentation for the CI/CD pipeline and release process.
 
-The package/release workflows target the offline native Windows package. The
-MECM package uses the WSLC runtime.
+The package and release workflows target the managed MECM WSLC package.
 
 Build a source/package-development ZIP:
 
@@ -13,24 +12,13 @@ Build a source/package-development ZIP:
 .\packaging\Build-Package.ps1
 ```
 
-Build a production release ZIP. When artifacts are missing, `Build-Package.ps1`
-retrieves the pinned WSL installer and image/rootfs content from the internet:
+Build a verified release ZIP after recording approved pins and hashes and staging approved artifacts. See [dependency mirroring](dependency-mirroring.md):
 
 ```powershell
 .\packaging\Build-Package.ps1 -Release
 ```
 
-CI also renders the Docker and Podman Compose configurations and runs isolated
-provisioning/migration tests:
-
-```powershell
-python -B -m unittest discover -s tests -p test_wsl_deployment.py -v
-```
-
-These require a Compose CLI and Bash, not a running engine or model downloads.
-Pester covers environment generation, resource
-budgets, and orchestration guards. GPU inference still requires target-host
-integration validation.
+CI checks the managed endpoints, the offline policy, PowerShell scripts, and the Pester suite. The packaging tests assemble a fixture ZIP with synthetic dependencies. Validate an actual offline install and authenticated inference on a compatible Windows workstation.
 
 ## Contents
 

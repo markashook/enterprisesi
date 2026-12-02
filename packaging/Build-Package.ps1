@@ -28,7 +28,7 @@
     Package version string. Defaults to contents of VERSION file.
 
 .PARAMETER Release
-    Require every release artifact listed in config/enterprisesi.package.json.
+    Require pinned release dependencies and verify staged artifacts before building.
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -63,7 +63,7 @@ function Write-Log {
     Write-Host "[$ts] [$Severity] $Message"
 }
 
-function New-EAIStreamingZip {
+function New-ESIStreamingZip {
     param(
         [Parameter(Mandatory = $true)]
         [string]$SourceDirectory,
@@ -115,6 +115,7 @@ function New-EAIStreamingZip {
     }
 }
 
+$stagingDir = $null
 try {
     # Determine version
     if (-not $Version) {
@@ -127,55 +128,35 @@ try {
     }
     Write-Log "Building package version: $Version"
 
-    $runtimeExecutable = Join-Path $RepoRoot 'vendor\service-wrapper\EnterpriseSI-Runtime.exe'
-    if (-not (Test-Path $runtimeExecutable -PathType Leaf)) {
-        $dependencyScript = Join-Path $PSScriptRoot 'New-DependencyBundle.ps1'
-        & $dependencyScript -OutputPath $RepoRoot
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "Unable to retrieve/build runtime dependencies." 'ERROR'
-            exit $LASTEXITCODE
-        }
-    }
-
+    $dependencyScript = Join-Path $PSScriptRoot 'New-DependencyBundle.ps1'
+    $runtimeExecutable = Join-Path $RepoRoot 'vendor\service-wrapper\EnterpriseSI-Manager.exe'
     if ($Release) {
-        $packageConfig = Get-Content (Join-Path $RepoRoot 'config\enterprisesi.package.json') -Raw | ConvertFrom-Json
-        $missingReleaseArtifact = $false
-        foreach ($propertyName in @(
-            'WslInstallerRelativePath',
-            'UbuntuRootfsRelativePath',
-            'OllamaImageTarRelativePath',
-            'LiteLLMImageTarRelativePath'
-        )) {
-            $relativePath = [string]$packageConfig.$propertyName
-            $artifactPath = Join-Path $RepoRoot ([string]$relativePath)
-            if ([string]::IsNullOrWhiteSpace($relativePath) -or -not (Test-Path $artifactPath -PathType Leaf)) {
-                $missingReleaseArtifact = $true
-            }
+        $verifyScript = Join-Path $PSScriptRoot 'Verify-DependencyBundle.ps1'
+        $verifyArgs = @{
+            LockFilePath = Join-Path $RepoRoot 'manifest\dependencies.lock.json'
+            PackageConfigPath = Join-Path $RepoRoot 'config\enterprisesi.package.json'
+            VendorRoot = Join-Path $RepoRoot 'vendor'
         }
-        if ($missingReleaseArtifact) {
-            $dependencyScript = Join-Path $PSScriptRoot 'New-DependencyBundle.ps1'
-            Write-Log "Missing release artifacts; retrieving pinned build dependencies..."
-            & $dependencyScript -OutputPath $RepoRoot
-            if ($LASTEXITCODE -ne 0) {
-                Write-Log "Unable to retrieve all release artifacts." 'ERROR'
-                exit $LASTEXITCODE
-            }
+        & $verifyScript @verifyArgs -MetadataOnly
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        $lock = Get-Content -LiteralPath $verifyArgs.LockFilePath -Raw | ConvertFrom-Json
+        $missingArtifacts = $lock.Dependencies.PSObject.Properties.Value | Where-Object {
+            -not (Test-Path -LiteralPath (Join-Path $RepoRoot "$($_.VendorPath)/$($_.ArtifactFilename)") -PathType Leaf)
         }
-        foreach ($propertyName in @(
-            'WslInstallerRelativePath',
-            'UbuntuRootfsRelativePath',
-            'OllamaImageTarRelativePath',
-            'LiteLLMImageTarRelativePath'
-        )) {
-            $relativePath = [string]$packageConfig.$propertyName
-            $artifactPath = Join-Path $RepoRoot ([string]$relativePath)
-            if (-not (Test-Path $artifactPath -PathType Leaf)) {
-                Write-Log "Release artifact missing after retrieval: $propertyName ($relativePath)" 'ERROR'
-                exit 5
-            }
+        if ($missingArtifacts) {
+            Write-Log 'Missing release artifacts; retrieving pinned build dependencies...'
+            & $dependencyScript -LockFilePath $verifyArgs.LockFilePath -OutputPath $RepoRoot
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         }
+        $null = & $verifyScript @verifyArgs
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } else {
-        Write-Log "Building source/package-development ZIP; use -Release for complete offline production content."
+        if (-not (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf)) {
+            & $dependencyScript -OutputPath $RepoRoot
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        Write-Log 'Building source/package-development ZIP; use -Release for verified release content.'
     }
 
     # Prepare staging directory
@@ -193,11 +174,19 @@ try {
         @{ Src = 'manifest';          Dst = 'manifest' }
         @{ Src = 'config';            Dst = 'config' }
         @{ Src = 'scripts';           Dst = 'scripts' }
-        @{ Src = 'vendor';            Dst = 'vendor' }
         @{ Src = 'docs';              Dst = 'docs' }
         @{ Src = 'packaging\mecm';    Dst = 'packaging\mecm' }
         @{ Src = 'packaging\package-layout\README.txt'; Dst = 'README.txt' }
     )
+
+    if ($Release) {
+        foreach ($dependency in $lock.Dependencies.PSObject.Properties.Value) {
+            $relativePath = Join-Path $dependency.VendorPath $dependency.ArtifactFilename
+            $copyMappings += @{ Src = $relativePath; Dst = $relativePath }
+        }
+    } else {
+        $copyMappings += @{ Src = 'vendor'; Dst = 'vendor' }
+    }
 
     foreach ($mapping in $copyMappings) {
         $src = Join-Path $RepoRoot $mapping.Src
@@ -217,6 +206,13 @@ try {
         }
     }
 
+    if ($Release) {
+        $verifyArgs.VendorRoot = Join-Path $packageDir 'vendor'
+        $verifiedHashes = & $verifyScript @verifyArgs
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $verifiedHashes | Set-Content -LiteralPath (Join-Path $packageDir 'manifest\hashes.sha256') -Encoding ASCII
+    }
+
     # Create output directory
     if (-not (Test-Path $OutputDir)) {
         New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
@@ -228,7 +224,7 @@ try {
 
     Write-Log "Creating ZIP: $zipPath"
     if ($PSCmdlet.ShouldProcess($zipPath, "Create ZIP archive")) {
-        New-EAIStreamingZip -SourceDirectory $packageDir -DestinationPath $zipPath
+        New-ESIStreamingZip -SourceDirectory $packageDir -DestinationPath $zipPath
     }
 
     # Generate checksum

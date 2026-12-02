@@ -41,8 +41,8 @@ REQUIREMENTS
 
 ENDPOINTS AFTER INSTALL
 -----------------------
-  LiteLLM API:  http://127.0.0.1:4000   (user-facing, requires API key)
-  Ollama:       EnterpriseSI-Ollama:11434 (internal WSLC network only)
+  API gateway:   http://127.0.0.1:4000   (user-facing, requires API key)
+  Model runtime: EnterpriseSI-Ollama:11434 (internal WSLC network only)
 
 SUPPORT
 -------

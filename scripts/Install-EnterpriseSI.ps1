@@ -35,7 +35,7 @@ $script:ExitCodes = [ordered]@{
     UninstallPartial     = 13
 }
 
-function Import-EAIModules {
+function Import-ESIModules {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -53,7 +53,7 @@ function Import-EAIModules {
     }
 }
 
-function Initialize-EAILogging {
+function Initialize-ESILogging {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -72,7 +72,7 @@ function Initialize-EAILogging {
     $script:LogPath = $LogPath
 }
 
-function Write-EAIScriptLog {
+function Write-ESIScriptLog {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -86,7 +86,7 @@ function Write-EAIScriptLog {
         [hashtable]$Data
     )
 
-    $writer = Get-Command -Name Write-EAILog -ErrorAction SilentlyContinue
+    $writer = Get-Command -Name Write-ESILog -ErrorAction SilentlyContinue
     if ($writer) {
         $parameters = @{}
         if ($writer.Parameters.ContainsKey('Severity')) {
@@ -108,7 +108,7 @@ function Write-EAIScriptLog {
             return
         }
         catch {
-            Write-Verbose ('Write-EAILog failed, using local fallback. {0}' -f $_.Exception.Message)
+            Write-Verbose ('Write-ESILog failed, using local fallback. {0}' -f $_.Exception.Message)
         }
     }
 
@@ -131,7 +131,7 @@ function Write-EAIScriptLog {
     }
 }
 
-function Exit-EAIScript {
+function Exit-ESIScript {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -146,13 +146,50 @@ function Exit-EAIScript {
     )
 
     if ($Message) {
-        Write-EAIScriptLog -Message $Message -Level $Level
+        Write-ESIScriptLog -Message $Message -Level $Level
     }
 
     exit $Code
 }
 
-function Test-EAIIsAdministrator {
+function Install-ESIOfflineWsl {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][psobject]$Config,
+        [Parameter(Mandatory = $true)][string]$PackageRoot
+    )
+
+    $wslcPath = 'C:\Program Files\WSL\wslc.exe'
+    if (-not (Test-Path -LiteralPath $wslcPath -PathType Leaf)) {
+        $msi = Join-Path $PackageRoot $Config.WslInstallerRelativePath
+        $lock = Get-Content -LiteralPath (Join-Path $PackageRoot 'manifest\dependencies.lock.json') -Raw | ConvertFrom-Json
+        $expectedHash = $lock.Dependencies.WSL.Sha256
+        if ($expectedHash -notmatch '^[a-f0-9]{64}$' -or
+            (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash -ne $expectedHash) {
+            throw 'The bundled WSL MSI does not match its release SHA256.'
+        }
+
+        $result = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('"{0}"' -f $msi), '/quiet', '/norestart') -Wait -PassThru -WindowStyle Hidden
+        if ($result.ExitCode -in @(1641, 3010)) { return 3010 }
+        if ($result.ExitCode -ne 0) { throw "Offline WSL MSI failed with exit code $($result.ExitCode)." }
+    }
+
+    $feature = Get-WindowsOptionalFeature -Online -FeatureName 'VirtualMachinePlatform'
+    if ($feature.State -eq 'EnablePending') { return 3010 }
+    if ($feature.State -ne 'Enabled') {
+        $feature = Enable-WindowsOptionalFeature -Online -FeatureName 'VirtualMachinePlatform' -All -NoRestart -LimitAccess
+        if ($feature.RestartNeeded) { return 3010 }
+        if ((Get-WindowsOptionalFeature -Online -FeatureName 'VirtualMachinePlatform').State -ne 'Enabled') {
+            throw 'Virtual Machine Platform is unavailable. Provide the required Windows feature content locally.'
+        }
+    }
+    if (-not (Test-Path -LiteralPath $wslcPath -PathType Leaf)) {
+        throw 'The supplied WSL installation did not provide wslc.exe.'
+    }
+    return 0
+}
+
+function Test-ESIIsAdministrator {
     [CmdletBinding()]
     param()
 
@@ -161,16 +198,16 @@ function Test-EAIIsAdministrator {
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-function Assert-EAIElevation {
+function Assert-ESIElevation {
     [CmdletBinding()]
     param()
 
-    if (-not (Test-EAIIsAdministrator)) {
-        Exit-EAIScript -Code $script:ExitCodes.NotElevated -Message 'Script must be run with administrative privileges.' -Level 'ERROR'
+    if (-not (Test-ESIIsAdministrator)) {
+        Exit-ESIScript -Code $script:ExitCodes.NotElevated -Message 'Script must be run with administrative privileges.' -Level 'ERROR'
     }
 }
 
-function Test-EAIWindowsSupported {
+function Test-ESIWindowsSupported {
     [CmdletBinding()]
     param()
 
@@ -183,18 +220,18 @@ function Test-EAIWindowsSupported {
     return ($current -ge $minimum)
 }
 
-function Get-EAIPackageRoot {
+function Get-ESIPackageRoot {
     [CmdletBinding()]
     param()
 
     return (Split-Path -Path $PSScriptRoot -Parent)
 }
 
-function Get-EAIPackageVersion {
+function Get-ESIPackageVersion {
     [CmdletBinding()]
     param()
 
-    $versionPath = Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'VERSION'
+    $versionPath = Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'VERSION'
     if (Test-Path -LiteralPath $versionPath) {
         return (Get-Content -Path $versionPath -ErrorAction Stop | Select-Object -First 1).Trim()
     }
@@ -202,7 +239,7 @@ function Get-EAIPackageVersion {
     return '0.0.0'
 }
 
-function Get-EAIDefaultConfigPath {
+function Get-ESIDefaultConfigPath {
     [CmdletBinding()]
     param()
 
@@ -211,10 +248,10 @@ function Get-EAIDefaultConfigPath {
         return $programDataPath
     }
 
-    return (Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\enterprisesi.package.json')
+    return (Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'config\enterprisesi.package.json')
 }
 
-function Read-EAIConfigFile {
+function Read-ESIConfigFile {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -236,22 +273,20 @@ function Read-EAIConfigFile {
         InstallRoot                     = 'C:\Program Files\EnterpriseSI'
         ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
         ServiceAccountName              = 'svc_EnterpriseSI'
-        RuntimeServiceName              = 'EnterpriseSI-Runtime'
-        RuntimePipeName                 = 'EnterpriseSI-Runtime'
+        RuntimeServiceName              = 'EnterpriseSI-Manager'
+        RuntimePipeName                 = 'EnterpriseSI-Manager'
         RuntimeHTTPPort                 = 4100
         WslDistroName                   = 'EnterpriseSI'
         WSLCNetworkName                 = 'EnterpriseSI'
-        RuntimeAuthorizedGroup          = 'EnterpriseSI-Runtime-Users'
+        RuntimeAuthorizedGroup          = 'EnterpriseSI-Manager-Users'
         OllamaServiceName               = 'EnterpriseSI-Ollama'
         LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
         FirewallRulePrefix              = 'EnterpriseSI-'
         RequireLiteLLMApiKey            = $true
-        OllamaEndpoint                  = 'http://127.0.0.2:11434'
+        OllamaEndpoint                  = 'http://EnterpriseSI-Ollama:11434'
         LiteLLMEndpoint                 = 'http://127.0.0.1:4000'
         RuntimeModelPullsEnabled        = $false
-        ApprovedModelRegistryUrl        = ''
-        FailIfRegistryUrlMissingWhenPullsEnabled = $true
     }
 
     foreach ($key in $defaults.Keys) {
@@ -270,14 +305,14 @@ function Read-EAIConfigFile {
     [void][Uri]$configObject.OllamaEndpoint
     [void][Uri]$configObject.LiteLLMEndpoint
 
-    if (-not $SkipRuntimeChecks -and $configObject.RuntimeModelPullsEnabled -and $configObject.FailIfRegistryUrlMissingWhenPullsEnabled -and [string]::IsNullOrWhiteSpace([string]$configObject.ApprovedModelRegistryUrl)) {
-        throw 'RuntimeModelPullsEnabled requires ApprovedModelRegistryUrl.'
+    if (-not $SkipRuntimeChecks -and $configObject.RuntimeModelPullsEnabled -ne $false) {
+        throw 'RuntimeModelPullsEnabled must be false. Deliver approved models offline.'
     }
 
     return $configObject
 }
 
-function Ensure-EAIDirectory {
+function Ensure-ESIDirectory {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -289,7 +324,7 @@ function Ensure-EAIDirectory {
     }
 }
 
-function Test-EAIDirectoryHasPayload {
+function Test-ESIDirectoryHasPayload {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -307,7 +342,7 @@ function Test-EAIDirectoryHasPayload {
     return [bool]($items | Select-Object -First 1)
 }
 
-function Copy-EAIVendorPayload {
+function Copy-ESIVendorPayload {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -317,22 +352,22 @@ function Copy-EAIVendorPayload {
         [string]$Destination
     )
 
-    if (-not (Test-EAIDirectoryHasPayload -Path $Source)) {
-        Write-EAIScriptLog -Message ('Skipping empty vendor directory: {0}' -f $Source) -Level 'INFO'
+    if (-not (Test-ESIDirectoryHasPayload -Path $Source)) {
+        Write-ESIScriptLog -Message ('Skipping empty vendor directory: {0}' -f $Source) -Level 'INFO'
         return
     }
 
-    Ensure-EAIDirectory -Path $Destination
+    Ensure-ESIDirectory -Path $Destination
     Copy-Item -Path (Join-Path -Path $Source -ChildPath '*') -Destination $Destination -Recurse -Force
 }
 
-function Test-EAIPackageIntegrity {
+function Test-ESIPackageIntegrity {
     [CmdletBinding()]
     param()
 
-    $manifestPath = Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'manifest\hashes.sha256'
+    $manifestPath = Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'manifest\hashes.sha256'
     if (-not (Test-Path -LiteralPath $manifestPath)) {
-        Write-EAIScriptLog -Message 'hashes.sha256 not found; skipping package integrity verification.' -Level 'WARN'
+        Write-ESIScriptLog -Message 'hashes.sha256 not found; skipping package integrity verification.' -Level 'WARN'
         return $true
     }
 
@@ -341,16 +376,16 @@ function Test-EAIPackageIntegrity {
     }
 
     if (-not $lines) {
-        Write-EAIScriptLog -Message 'hashes.sha256 is empty; skipping package integrity verification.' -Level 'WARN'
+        Write-ESIScriptLog -Message 'hashes.sha256 is empty; skipping package integrity verification.' -Level 'WARN'
         return $true
     }
 
-    $packageRoot = Get-EAIPackageRoot
+    $packageRoot = Get-ESIPackageRoot
     foreach ($artifactProperty in @('WslInstallerRelativePath', 'UbuntuRootfsRelativePath', 'OllamaImageTarRelativePath', 'LiteLLMImageTarRelativePath')) {
         $relativePath = [string]$config.$artifactProperty
         $artifactPath = Join-Path -Path $packageRoot -ChildPath $relativePath
         if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
-            Exit-EAIScript -Code $script:ExitCodes.DependencyFailed -Message ('Required pinned offline artifact is missing: {0}' -f $artifactProperty) -Level 'ERROR'
+            Exit-ESIScript -Code $script:ExitCodes.DependencyFailed -Message ('Required pinned offline artifact is missing: {0}' -f $artifactProperty) -Level 'ERROR'
         }
     }
     $validatedAny = $false
@@ -368,7 +403,7 @@ function Test-EAIPackageIntegrity {
         $relativeName = $parts[1].Trim()
         $matches = Get-ChildItem -Path $packageRoot -Recurse -File -Filter $relativeName -ErrorAction SilentlyContinue
         if (-not $matches) {
-            Write-EAIScriptLog -Message ('Hash entry file not present in expanded package payload: {0}' -f $relativeName) -Level 'WARN'
+            Write-ESIScriptLog -Message ('Hash entry file not present in expanded package payload: {0}' -f $relativeName) -Level 'WARN'
             continue
         }
 
@@ -376,23 +411,23 @@ function Test-EAIPackageIntegrity {
             $validatedAny = $true
             $actualHash = (Get-FileHash -Path $match.FullName -Algorithm SHA256).Hash.ToUpperInvariant()
             if ($actualHash -ne $expectedHash) {
-                Write-EAIScriptLog -Message ('Hash mismatch for {0}' -f $match.FullName) -Level 'ERROR'
+                Write-ESIScriptLog -Message ('Hash mismatch for {0}' -f $match.FullName) -Level 'ERROR'
                 return $false
             }
         }
     }
 
     if (-not $validatedAny) {
-        Write-EAIScriptLog -Message 'No concrete hash entries were validated; continuing with warning.' -Level 'WARN'
+        Write-ESIScriptLog -Message 'No concrete hash entries were validated; continuing with warning.' -Level 'WARN'
     }
     else {
-        Write-EAIScriptLog -Message 'Package integrity verification completed.' -Level 'INFO'
+        Write-ESIScriptLog -Message 'Package integrity verification completed.' -Level 'INFO'
     }
 
     return $true
 }
 
-function Get-EAIPlainTextFromSecureString {
+function Get-ESIPlainTextFromSecureString {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -410,7 +445,7 @@ function Get-EAIPlainTextFromSecureString {
     }
 }
 
-function Invoke-EAIExternalCommand {
+function Invoke-ESIExternalCommand {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -433,7 +468,7 @@ function Invoke-EAIExternalCommand {
     return ,$output
 }
 
-function Get-EAILocalAccountName {
+function Get-ESILocalAccountName {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -443,7 +478,7 @@ function Get-EAILocalAccountName {
     return ('{0}\{1}' -f $env:COMPUTERNAME, $Name)
 }
 
-function Test-EAILocalUserExists {
+function Test-ESILocalUserExists {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -464,7 +499,7 @@ function Test-EAILocalUserExists {
     }
 }
 
-function Grant-EAILogOnAsServiceRight {
+function Grant-ESILogOnAsServiceRight {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -475,13 +510,13 @@ function Grant-EAILogOnAsServiceRight {
     )
 
     $statePath = Join-Path -Path $ProgramDataRoot -ChildPath 'State\SecEdit'
-    Ensure-EAIDirectory -Path $statePath
+    Ensure-ESIDirectory -Path $statePath
 
     $exportPath = Join-Path -Path $statePath -ChildPath 'user-rights-export.inf'
     $importPath = Join-Path -Path $statePath -ChildPath 'user-rights-import.inf'
     $databasePath = Join-Path -Path $statePath -ChildPath 'user-rights.sdb'
 
-    Invoke-EAIExternalCommand -FilePath 'secedit.exe' -ArgumentList @('/export', '/cfg', $exportPath, '/areas', 'USER_RIGHTS') | Out-Null
+    Invoke-ESIExternalCommand -FilePath 'secedit.exe' -ArgumentList @('/export', '/cfg', $exportPath, '/areas', 'USER_RIGHTS') | Out-Null
 
     $sid = ([System.Security.Principal.NTAccount]$AccountName).Translate([System.Security.Principal.SecurityIdentifier]).Value
     $sidEntry = '*' + $sid
@@ -512,10 +547,10 @@ function Grant-EAILogOnAsServiceRight {
     }
 
     Set-Content -Path $importPath -Value $outputLines -Encoding Unicode
-    Invoke-EAIExternalCommand -FilePath 'secedit.exe' -ArgumentList @('/configure', '/db', $databasePath, '/cfg', $importPath, '/areas', 'USER_RIGHTS') | Out-Null
+    Invoke-ESIExternalCommand -FilePath 'secedit.exe' -ArgumentList @('/configure', '/db', $databasePath, '/cfg', $importPath, '/areas', 'USER_RIGHTS') | Out-Null
 }
 
-function Ensure-EAIServiceAccount {
+function Ensure-ESIServiceAccount {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -531,10 +566,10 @@ function Ensure-EAIServiceAccount {
         [switch]$RepairOnly
     )
 
-    $exists = Test-EAILocalUserExists -Name $Name
+    $exists = Test-ESILocalUserExists -Name $Name
     $plainPassword = $null
     if ($Password) {
-        $plainPassword = Get-EAIPlainTextFromSecureString -SecureString $Password
+        $plainPassword = Get-ESIPlainTextFromSecureString -SecureString $Password
     }
 
     try {
@@ -551,7 +586,7 @@ function Ensure-EAIServiceAccount {
                 New-LocalUser -Name $Name -Password $Password -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description 'EnterpriseSI service account' | Out-Null
             }
             else {
-                Invoke-EAIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, $plainPassword, '/add', '/expires:never', '/passwordchg:no') | Out-Null
+                Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, $plainPassword, '/add', '/expires:never', '/passwordchg:no') | Out-Null
             }
         }
         elseif ($Password) {
@@ -566,24 +601,24 @@ function Ensure-EAIServiceAccount {
             Enable-LocalUser -Name $Name -ErrorAction SilentlyContinue
         }
         else {
-            Invoke-EAIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/active:yes') -AllowFailure | Out-Null
+            Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/active:yes') -AllowFailure | Out-Null
         }
 
-        Grant-EAILogOnAsServiceRight -AccountName (Get-EAILocalAccountName -Name $Name) -ProgramDataRoot $ProgramDataRoot
+        Grant-ESILogOnAsServiceRight -AccountName (Get-ESILocalAccountName -Name $Name) -ProgramDataRoot $ProgramDataRoot
     }
     finally {
         $plainPassword = $null
     }
 }
 
-function Disable-EAIServiceAccount {
+function Disable-ESIServiceAccount {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name
     )
 
-    if (-not (Test-EAILocalUserExists -Name $Name)) {
+    if (-not (Test-ESILocalUserExists -Name $Name)) {
         return
     }
 
@@ -592,18 +627,18 @@ function Disable-EAIServiceAccount {
         Disable-LocalUser -Name $Name -ErrorAction SilentlyContinue
     }
     else {
-        Invoke-EAIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/active:no') -AllowFailure | Out-Null
+        Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/active:no') -AllowFailure | Out-Null
     }
 }
 
-function Remove-EAIServiceAccountInternal {
+function Remove-ESIServiceAccountInternal {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name
     )
 
-    if (-not (Test-EAILocalUserExists -Name $Name)) {
+    if (-not (Test-ESILocalUserExists -Name $Name)) {
         return
     }
 
@@ -612,18 +647,18 @@ function Remove-EAIServiceAccountInternal {
         Remove-LocalUser -Name $Name -ErrorAction Stop
     }
     else {
-        Invoke-EAIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/delete') | Out-Null
+        Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/delete') | Out-Null
     }
 }
 
-function Set-EAIAcls {
+function Set-ESIAcls {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [pscustomobject]$Config
     )
 
-    $serviceAccount = Get-EAILocalAccountName -Name $Config.ServiceAccountName
+    $serviceAccount = Get-ESILocalAccountName -Name $Config.ServiceAccountName
     $grantSpecs = @(
         @{ Path = $Config.InstallRoot; Args = @('/inheritance:e', '/grant:r', 'Administrators:(OI)(CI)(F)', 'SYSTEM:(OI)(CI)(F)', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
         @{ Path = $Config.ProgramDataRoot; Args = @('/inheritance:e', '/grant:r', 'Administrators:(OI)(CI)(F)', 'SYSTEM:(OI)(CI)(F)', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
@@ -640,12 +675,12 @@ function Set-EAIAcls {
     foreach ($grantSpec in $grantSpecs) {
         if (Test-Path -LiteralPath $grantSpec.Path) {
             $icaclsArguments = (@($grantSpec.Path) + @($grantSpec.Args))
-            Invoke-EAIExternalCommand -FilePath 'icacls.exe' -ArgumentList $icaclsArguments | Out-Null
+            Invoke-ESIExternalCommand -FilePath 'icacls.exe' -ArgumentList $icaclsArguments | Out-Null
         }
     }
 }
 
-function Get-EAILiteLLMSecretPath {
+function Get-ESILiteLLMSecretPath {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -655,7 +690,7 @@ function Get-EAILiteLLMSecretPath {
     return (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Secrets\litellm-master-key.txt')
 }
 
-function Set-EAILiteLLMApiKeySecret {
+function Set-ESILiteLLMApiKeySecret {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -665,14 +700,14 @@ function Set-EAILiteLLMApiKeySecret {
         [Security.SecureString]$LiteLLMApiKey
     )
 
-    $secretPath = Get-EAILiteLLMSecretPath -Config $Config
-    Ensure-EAIDirectory -Path (Split-Path -Path $secretPath -Parent)
+    $secretPath = Get-ESILiteLLMSecretPath -Config $Config
+    Ensure-ESIDirectory -Path (Split-Path -Path $secretPath -Parent)
 
     if ($LiteLLMApiKey) {
-        $plainText = Get-EAIPlainTextFromSecureString -SecureString $LiteLLMApiKey
+        $plainText = Get-ESIPlainTextFromSecureString -SecureString $LiteLLMApiKey
         try {
             Set-Content -Path $secretPath -Value $plainText -Encoding ASCII -NoNewline -Force
-            Write-EAIScriptLog -Message 'LiteLLM API key secret written to protected secrets path.' -Level 'INFO'
+            Write-ESIScriptLog -Message 'LiteLLM API key secret written to protected secrets path.' -Level 'INFO'
         }
         finally {
             $plainText = $null
@@ -684,105 +719,11 @@ function Set-EAILiteLLMApiKeySecret {
     }
 
     if (Test-Path -LiteralPath $secretPath) {
-        Invoke-EAIExternalCommand -FilePath 'icacls.exe' -ArgumentList @($secretPath, '/inheritance:r', '/grant:r', 'Administrators:F', 'SYSTEM:F', ((Get-EAILocalAccountName -Name $Config.ServiceAccountName) + ':R')) | Out-Null
+        Invoke-ESIExternalCommand -FilePath 'icacls.exe' -ArgumentList @($secretPath, '/inheritance:r', '/grant:r', 'Administrators:F', 'SYSTEM:F', ((Get-ESILocalAccountName -Name $Config.ServiceAccountName) + ':R')) | Out-Null
     }
 }
 
-function Get-EAIApprovedModels {
-    [CmdletBinding()]
-    param()
-
-    $approvedPath = Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\approved-models.example.json'
-    if (Test-Path -LiteralPath $approvedPath) {
-        $approved = Get-Content -Path $approvedPath -Raw | ConvertFrom-Json
-        if ($approved.Models) {
-            return @($approved.Models | Where-Object { $_.Enabled -ne $false })
-        }
-    }
-
-    return @(
-        [pscustomobject]@{ Alias = 'approved-chat'; Backend = 'ollama_chat/approved-chat-model'; Description = 'Approved general chat model'; Enabled = $true },
-        [pscustomobject]@{ Alias = 'approved-code'; Backend = 'ollama_chat/approved-code-model'; Description = 'Approved coding assistance model'; Enabled = $true }
-    )
-}
-
-function Render-EAIOllamaEnvironment {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [pscustomobject]$Config
-    )
-
-    $templatePath = Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\ollama.env.template'
-    $outputPath = Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Config\ollama.env'
-    Ensure-EAIDirectory -Path (Split-Path -Path $outputPath -Parent)
-
-    $content = if (Test-Path -LiteralPath $templatePath) { Get-Content -Path $templatePath -Raw } else { '' }
-    $content = [regex]::Replace($content, '(?m)^OLLAMA_HOST=.*$', ('OLLAMA_HOST={0}' -f $Config.OllamaEndpoint))
-    $content = [regex]::Replace($content, '(?m)^OLLAMA_MODELS=.*$', ('OLLAMA_MODELS={0}' -f (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Models')))
-    if (-not $content) {
-        $content = @"
-OLLAMA_HOST=$($Config.OllamaEndpoint)
-OLLAMA_MODELS=$($Config.ProgramDataRoot)\Models
-OLLAMA_NOHISTORY=1
-"@
-    }
-
-    Set-Content -Path $outputPath -Value $content -Encoding ASCII
-    return $outputPath
-}
-
-function Render-EAILiteLLMConfiguration {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [pscustomobject]$Config
-    )
-
-    $outputPath = Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Config\litellm.config.yaml'
-    Ensure-EAIDirectory -Path (Split-Path -Path $outputPath -Parent)
-
-    $liteUri = [Uri]$Config.LiteLLMEndpoint
-    $ollamaUri = [Uri]$Config.OllamaEndpoint
-    $models = Get-EAIApprovedModels
-    $modelLines = foreach ($model in $models) {
-@"
-  - model_name: "$($model.Alias)"
-    litellm_params:
-      model: "$($model.Backend)"
-      api_base: "$($Config.OllamaEndpoint)"
-    model_info:
-      require_auth: true
-"@
-    }
-
-    $content = @"
-# LiteLLM Configuration Template for EnterpriseSI
-# Rendered during install/repair. Do not edit directly on workstations.
-
-general_settings:
-  master_key: "os.environ/LITELLM_MASTER_KEY"
-  host: "$($liteUri.Host)"
-  port: $($liteUri.Port)
-  debug: false
-  telemetry: false
-  drop_params: false
-
-litellm_settings:
-  set_verbose: false
-
-model_list:
-$($modelLines -join [Environment]::NewLine)
-router_settings:
-  routing_strategy: "simple-shuffle"
-  allowed_fails: 0
-"@
-
-    Set-Content -Path $outputPath -Value $content -Encoding UTF8
-    return $outputPath
-}
-
-function Get-EAINssmPath {
+function Get-ESINssmPath {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -797,7 +738,7 @@ function Get-EAINssmPath {
     return $null
 }
 
-function Get-EAIOllamaExecutablePath {
+function Get-ESIOllamaExecutablePath {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -812,7 +753,7 @@ function Get-EAIOllamaExecutablePath {
     throw 'Unable to locate ollama.exe in install root.'
 }
 
-function Get-EAIPythonExecutablePath {
+function Get-ESIPythonExecutablePath {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -827,7 +768,7 @@ function Get-EAIPythonExecutablePath {
     throw 'Unable to locate python.exe in install root.'
 }
 
-function Test-EAIServiceExists {
+function Test-ESIServiceExists {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -837,7 +778,7 @@ function Test-EAIServiceExists {
     return [bool](Get-Service -Name $Name -ErrorAction SilentlyContinue)
 }
 
-function Ensure-EAIWindowsService {
+function Ensure-ESIWindowsService {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -871,13 +812,13 @@ function Ensure-EAIWindowsService {
         [Security.SecureString]$Password
     )
 
-    Ensure-EAIDirectory -Path (Split-Path -Path $StdOutLog -Parent)
-    Ensure-EAIDirectory -Path (Split-Path -Path $StdErrLog -Parent)
+    Ensure-ESIDirectory -Path (Split-Path -Path $StdOutLog -Parent)
+    Ensure-ESIDirectory -Path (Split-Path -Path $StdErrLog -Parent)
 
-    $nssmPath = Get-EAINssmPath -Config $Config
+    $nssmPath = Get-ESINssmPath -Config $Config
     $accountName = '.\' + $Config.ServiceAccountName
-    $plainPassword = if ($Password) { Get-EAIPlainTextFromSecureString -SecureString $Password } else { $null }
-    $serviceExists = Test-EAIServiceExists -Name $Name
+    $plainPassword = if ($Password) { Get-ESIPlainTextFromSecureString -SecureString $Password } else { $null }
+    $serviceExists = Test-ESIServiceExists -Name $Name
 
     try {
         if (-not $serviceExists -and -not $plainPassword) {
@@ -886,25 +827,25 @@ function Ensure-EAIWindowsService {
 
         if ($nssmPath) {
             if (-not $serviceExists) {
-                Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('install', $Name, $Executable, $Arguments) | Out-Null
+                Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('install', $Name, $Executable, $Arguments) | Out-Null
             }
 
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppDirectory', $WorkingDirectory) | Out-Null
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'Description', $Description) | Out-Null
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'Start', 'SERVICE_AUTO_START') | Out-Null
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppStdout', $StdOutLog) | Out-Null
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppStderr', $StdErrLog) | Out-Null
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppRotateFiles', '1') | Out-Null
-            Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppRotateOnline', '1') | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppDirectory', $WorkingDirectory) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'Description', $Description) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'Start', 'SERVICE_AUTO_START') | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppStdout', $StdOutLog) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppStderr', $StdErrLog) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppRotateFiles', '1') | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppRotateOnline', '1') | Out-Null
             if ($plainPassword) {
-                Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'ObjectName', $accountName, $plainPassword) | Out-Null
+                Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'ObjectName', $accountName, $plainPassword) | Out-Null
             }
             if ($Environment -and $Environment.Count -gt 0) {
                 $pairs = @()
                 foreach ($key in $Environment.Keys) {
                     $pairs += ('{0}={1}' -f $key, $Environment[$key])
                 }
-                Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList (@('set', $Name, 'AppEnvironmentExtra') + $pairs) | Out-Null
+                Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList (@('set', $Name, 'AppEnvironmentExtra') + $pairs) | Out-Null
             }
         }
         else {
@@ -912,16 +853,16 @@ function Ensure-EAIWindowsService {
             if (-not $plainPassword) {
                 throw 'Service account password is required to create or recreate a Windows service.'
             }
-            if (Test-EAIServiceExists -Name $Name) {
-                Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('delete', $Name) -AllowFailure | Out-Null
+            if (Test-ESIServiceExists -Name $Name) {
+                Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('delete', $Name) -AllowFailure | Out-Null
                 Start-Sleep -Seconds 1
             }
             $credential = New-Object System.Management.Automation.PSCredential($accountName, $Password)
-            if (-not (Test-EAIServiceExists -Name $Name)) {
+            if (-not (Test-ESIServiceExists -Name $Name)) {
                 New-Service -Name $Name -BinaryPathName $binPath -Credential $credential -DisplayName $Name -Description $Description -StartupType Automatic -ErrorAction Stop | Out-Null
             }
-            Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('description', $Name, $Description) | Out-Null
-            Write-EAIScriptLog -Message ('NSSM was not found; environment customization for service {0} may be limited.' -f $Name) -Level 'WARN'
+            Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('description', $Name, $Description) | Out-Null
+            Write-ESIScriptLog -Message ('NSSM was not found; environment customization for service {0} may be limited.' -f $Name) -Level 'WARN'
         }
     }
     finally {
@@ -929,18 +870,18 @@ function Ensure-EAIWindowsService {
     }
 }
 
-function Set-EAIServiceRecovery {
+function Set-ESIServiceRecovery {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [string]$Name
     )
 
-    Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/60000') | Out-Null
-    Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('failureflag', $Name, '1') | Out-Null
+    Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/60000') | Out-Null
+    Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('failureflag', $Name, '1') | Out-Null
 }
 
-function Start-EAIServiceSafe {
+function Start-ESIServiceSafe {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -954,7 +895,7 @@ function Start-EAIServiceSafe {
     }
 }
 
-function Stop-EAIServiceSafe {
+function Stop-ESIServiceSafe {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -968,7 +909,7 @@ function Stop-EAIServiceSafe {
     }
 }
 
-function Remove-EAIWindowsService {
+function Remove-ESIWindowsService {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -978,27 +919,27 @@ function Remove-EAIWindowsService {
         [string]$Name
     )
 
-    if (-not (Test-EAIServiceExists -Name $Name)) {
+    if (-not (Test-ESIServiceExists -Name $Name)) {
         return
     }
 
-    $nssmPath = Get-EAINssmPath -Config $Config
+    $nssmPath = Get-ESINssmPath -Config $Config
     if ($nssmPath) {
-        Invoke-EAIExternalCommand -FilePath $nssmPath -ArgumentList @('remove', $Name, 'confirm') -AllowFailure | Out-Null
+        Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('remove', $Name, 'confirm') -AllowFailure | Out-Null
     }
     else {
-        Invoke-EAIExternalCommand -FilePath 'sc.exe' -ArgumentList @('delete', $Name) -AllowFailure | Out-Null
+        Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('delete', $Name) -AllowFailure | Out-Null
     }
 }
 
-function Set-EAIFirewallRules {
+function Set-ESIFirewallRules {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [pscustomobject]$Config
     )
 
-    $policyPath = Join-Path -Path (Get-EAIPackageRoot) -ChildPath 'config\firewall.policy.json'
+    $policyPath = Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'config\firewall.policy.json'
     if (-not (Test-Path -LiteralPath $policyPath)) {
         throw 'Firewall policy file not found.'
     }
@@ -1027,7 +968,7 @@ function Set-EAIFirewallRules {
     }
 }
 
-function Remove-EAIFirewallRulesByPrefix {
+function Remove-ESIFirewallRulesByPrefix {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -1037,7 +978,7 @@ function Remove-EAIFirewallRulesByPrefix {
     Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Name -like ($Prefix + '*') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue | Out-Null
 }
 
-function Write-EAIRegistryState {
+function Write-ESIRegistryState {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -1052,7 +993,7 @@ function Write-EAIRegistryState {
     }
 
     $values = [ordered]@{
-        PackageVersion      = Get-EAIPackageVersion
+        PackageVersion      = Get-ESIPackageVersion
         InstallRoot         = $Config.InstallRoot
         ProgramDataRoot     = $Config.ProgramDataRoot
         ServiceAccountName  = $Config.ServiceAccountName
@@ -1067,7 +1008,7 @@ function Write-EAIRegistryState {
     }
 }
 
-function Remove-EAIRegistryState {
+function Remove-ESIRegistryState {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -1079,7 +1020,7 @@ function Remove-EAIRegistryState {
     }
 }
 
-function Invoke-EAIHttpProbe {
+function Invoke-ESIHttpProbe {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -1123,7 +1064,7 @@ function Invoke-EAIHttpProbe {
     }
 }
 
-function Invoke-EAIValidationSuite {
+function Invoke-ESIValidationSuite {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -1134,18 +1075,18 @@ function Invoke-EAIValidationSuite {
     )
 
     $results = New-Object System.Collections.Generic.List[object]
-    $version = Get-EAIPackageVersion
-    $secretPath = Get-EAILiteLLMSecretPath -Config $Config
+    $version = Get-ESIPackageVersion
+    $secretPath = Get-ESILiteLLMSecretPath -Config $Config
 
     $results.Add([pscustomobject]@{ Name = 'InstallRoot'; Status = if (Test-Path -LiteralPath $Config.InstallRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.InstallRoot })
     $results.Add([pscustomobject]@{ Name = 'ProgramDataRoot'; Status = if (Test-Path -LiteralPath $Config.ProgramDataRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.ProgramDataRoot })
-    $results.Add([pscustomobject]@{ Name = 'OllamaServiceExists'; Status = if (Test-EAIServiceExists -Name $Config.OllamaServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.OllamaServiceName })
-    $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceExists'; Status = if (Test-EAIServiceExists -Name $Config.LiteLLMServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.LiteLLMServiceName })
+    $results.Add([pscustomobject]@{ Name = 'OllamaServiceExists'; Status = if (Test-ESIServiceExists -Name $Config.OllamaServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.OllamaServiceName })
+    $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceExists'; Status = if (Test-ESIServiceExists -Name $Config.LiteLLMServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.LiteLLMServiceName })
 
-    if (Test-EAIServiceExists -Name $Config.OllamaServiceName) {
+    if (Test-ESIServiceExists -Name $Config.OllamaServiceName) {
         $results.Add([pscustomobject]@{ Name = 'OllamaServiceRunning'; Status = if ((Get-Service -Name $Config.OllamaServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.OllamaServiceName).Status.ToString()) })
     }
-    if (Test-EAIServiceExists -Name $Config.LiteLLMServiceName) {
+    if (Test-ESIServiceExists -Name $Config.LiteLLMServiceName) {
         $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceRunning'; Status = if ((Get-Service -Name $Config.LiteLLMServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.LiteLLMServiceName).Status.ToString()) })
     }
 
@@ -1161,7 +1102,7 @@ function Invoke-EAIValidationSuite {
     }
     $results.Add([pscustomobject]@{ Name = 'RegistryState'; Status = if ($registryOk) { 'PASS' } else { 'FAIL' }; Details = $Config.RegistryKey })
 
-    $unauthenticated = Invoke-EAIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
+    $unauthenticated = Invoke-ESIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
     if ($Config.RequireLiteLLMApiKey) {
         $results.Add([pscustomobject]@{ Name = 'LiteLLMUnauthenticatedReject'; Status = if ($unauthenticated.StatusCode -eq 401) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $unauthenticated.StatusCode) })
     }
@@ -1171,7 +1112,7 @@ function Invoke-EAIValidationSuite {
 
     if (Test-Path -LiteralPath $secretPath) {
         $apiKey = (Get-Content -Path $secretPath -Raw).Trim()
-        $authenticated = Invoke-EAIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models') -Headers @{ Authorization = 'Bearer ' + $apiKey }
+        $authenticated = Invoke-ESIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models') -Headers @{ Authorization = 'Bearer ' + $apiKey }
         $authStatus = if ($authenticated.StatusCode -in @(200, 201)) { 'PASS' } else { 'FAIL' }
         $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = $authStatus; Details = ('HTTP {0}' -f $authenticated.StatusCode) })
     }
@@ -1182,11 +1123,11 @@ function Invoke-EAIValidationSuite {
         $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = 'SKIP'; Details = 'No API key configured.' })
     }
 
-    $ollama = Invoke-EAIHttpProbe -Uri ($Config.OllamaEndpoint.TrimEnd('/') + '/api/tags')
+    $ollama = Invoke-ESIHttpProbe -Uri ($Config.OllamaEndpoint.TrimEnd('/') + '/api/tags')
     $results.Add([pscustomobject]@{ Name = 'OllamaEndpointReachable'; Status = if ($ollama.StatusCode -in @(200, 404)) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $ollama.StatusCode) })
 
-    if ($Config.RuntimeModelPullsEnabled -and [string]::IsNullOrWhiteSpace([string]$Config.ApprovedModelRegistryUrl)) {
-        $results.Add([pscustomobject]@{ Name = 'RuntimePullPolicy'; Status = 'FAIL'; Details = 'ApprovedModelRegistryUrl is required when RuntimeModelPullsEnabled is true.' })
+    if ($Config.RuntimeModelPullsEnabled -ne $false) {
+        $results.Add([pscustomobject]@{ Name = 'RuntimePullPolicy'; Status = 'FAIL'; Details = 'Runtime model pulls are unsupported. Deliver approved models offline.' })
     }
     else {
         $results.Add([pscustomobject]@{ Name = 'RuntimePullPolicy'; Status = 'PASS'; Details = 'Runtime model pull policy is valid.' })
@@ -1194,14 +1135,14 @@ function Invoke-EAIValidationSuite {
 
     if ($PersistReport) {
         $reportPath = Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Validation\latest-validation.json'
-        Ensure-EAIDirectory -Path (Split-Path -Path $reportPath -Parent)
+        Ensure-ESIDirectory -Path (Split-Path -Path $reportPath -Parent)
         $results | ConvertTo-Json -Depth 6 | Set-Content -Path $reportPath -Encoding UTF8
     }
 
     return $results
 }
 
-function Get-EAIValidationExitCode {
+function Get-ESIValidationExitCode {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -1215,7 +1156,7 @@ function Get-EAIValidationExitCode {
     return $script:ExitCodes.Success
 }
 
-Import-EAIModules -Name @(
+Import-ESIModules -Name @(
     'EnterpriseSI.Logging',
     'EnterpriseSI.Config',
     'EnterpriseSI.Accounts',
@@ -1227,27 +1168,27 @@ Import-EAIModules -Name @(
 )
 
 try {
-    if (-not (Test-EAIIsAdministrator)) {
-        Exit-EAIScript -Code $script:ExitCodes.NotElevated -Message 'Install requires elevation.' -Level 'ERROR'
+    if (-not (Test-ESIIsAdministrator)) {
+        Exit-ESIScript -Code $script:ExitCodes.NotElevated -Message 'Install requires elevation.' -Level 'ERROR'
     }
 
-    if (-not (Test-EAIWindowsSupported)) {
-        Exit-EAIScript -Code $script:ExitCodes.UnsupportedOS -Message 'Unsupported operating system. Windows 10 / Server 2019 or newer is required.' -Level 'ERROR'
+    if (-not (Test-ESIWindowsSupported)) {
+        Exit-ESIScript -Code $script:ExitCodes.UnsupportedOS -Message 'Unsupported operating system. Windows 10 / Server 2019 or newer is required.' -Level 'ERROR'
     }
 
     try {
-        $config = Read-EAIConfigFile -ConfigPath $ConfigPath
+        $config = Read-ESIConfigFile -ConfigPath $ConfigPath
     }
     catch {
         Write-Error ('Configuration validation failed: {0}' -f $_.Exception.Message)
         exit $script:ExitCodes.InvalidArguments
     }
 
-    Initialize-EAILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Install\install.log')
-    Write-EAIScriptLog -Message 'Starting EnterpriseSI installation.' -Level 'INFO'
+    Initialize-ESILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Install\install.log')
+    Write-ESIScriptLog -Message 'Starting EnterpriseSI installation.' -Level 'INFO'
 
-    if (-not (Test-EAIPackageIntegrity)) {
-        Exit-EAIScript -Code $script:ExitCodes.DependencyFailed -Message 'Package integrity verification failed.' -Level 'ERROR'
+    if (-not (Test-ESIPackageIntegrity)) {
+        Exit-ESIScript -Code $script:ExitCodes.DependencyFailed -Message 'Package integrity verification failed.' -Level 'ERROR'
     }
 
     $installDirectories = @(
@@ -1277,149 +1218,128 @@ try {
 
     foreach ($directory in ($installDirectories + $programDataDirectories)) {
         if ($PSCmdlet.ShouldProcess($directory, 'Ensure directory exists')) {
-            Ensure-EAIDirectory -Path $directory
+            Ensure-ESIDirectory -Path $directory
         }
     }
 
-    $packageRoot = Get-EAIPackageRoot
-    $vendorMappings = @(
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\ollama'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'ollama') },
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\litellm'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'litellm') },
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\python'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'python') },
-        @{ Source = (Join-Path -Path $packageRoot -ChildPath 'vendor\service-wrapper'); Destination = (Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper') }
-    )
-
-    foreach ($mapping in $vendorMappings) {
-        if ($PSCmdlet.ShouldProcess($mapping.Destination, 'Stage vendor runtime payload')) {
-            Copy-EAIVendorPayload -Source $mapping.Source -Destination $mapping.Destination
+    $packageRoot = Get-ESIPackageRoot
+    try {
+        if ($PSCmdlet.ShouldProcess($env:COMPUTERNAME, 'Install offline WSL and enable Virtual Machine Platform')) {
+            if ((Install-ESIOfflineWsl -Config $config -PackageRoot $packageRoot) -eq 3010) {
+                Exit-ESIScript -Code 3010 -Message 'Restart required for offline WSL. Rerun EnterpriseSI install after restarting.'
+            }
         }
+        if ($PSCmdlet.ShouldProcess($config.InstallRoot, 'Stage the WSLC runtime payload')) {
+            Copy-ESIManagedRuntimePayload -Config $config -PackageRoot $packageRoot
+        }
+    }
+    catch {
+        Exit-ESIScript -Code $script:ExitCodes.DependencyFailed -Message ('WSLC dependency setup failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
     $versionPath = Join-Path -Path $config.InstallRoot -ChildPath 'VERSION'
     if ($PSCmdlet.ShouldProcess($versionPath, 'Write package version file')) {
-        Set-Content -Path $versionPath -Value (Get-EAIPackageVersion) -Encoding ASCII -Force
+        Set-Content -Path $versionPath -Value (Get-ESIPackageVersion) -Encoding ASCII -Force
     }
 
     try {
         if ($PSCmdlet.ShouldProcess($config.ServiceAccountName, 'Create or repair service account')) {
-            Ensure-EAIServiceAccount -Name $config.ServiceAccountName -Password $ServiceAccountPassword -ProgramDataRoot $config.ProgramDataRoot
-            $authorizedGroup = Get-LocalGroup -Name $config.RuntimeAuthorizedGroup -ErrorAction SilentlyContinue
-            if ($null -eq $authorizedGroup) {
-                $authorizedGroup = New-LocalGroup -Name $config.RuntimeAuthorizedGroup -Description 'EnterpriseSI runtime control users' -ErrorAction Stop
-            }
+            Ensure-ESIServiceAccount -Name $config.ServiceAccountName -Password $ServiceAccountPassword -ProgramDataRoot $config.ProgramDataRoot
         }
     }
     catch {
-        Exit-EAIScript -Code $script:ExitCodes.ServiceAccountFailed -Message ('Service account operation failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.ServiceAccountFailed -Message ('Service account operation failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
     try {
         if ($PSCmdlet.ShouldProcess($config.ProgramDataRoot, 'Apply filesystem ACLs')) {
-            Set-EAIAcls -Config $config
+            Set-ESIAcls -Config $config
         }
     }
     catch {
-        Exit-EAIScript -Code $script:ExitCodes.AclFailed -Message ('ACL application failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.AclFailed -Message ('ACL application failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
     try {
         if ($PSCmdlet.ShouldProcess((Join-Path -Path $config.ProgramDataRoot -ChildPath 'Secrets'), 'Write LiteLLM API key secret')) {
-            Set-EAILiteLLMApiKeySecret -Config $config -LiteLLMApiKey $LiteLLMApiKey
+            Set-ESILiteLLMApiKeySecret -Config $config -LiteLLMApiKey $LiteLLMApiKey
         }
     }
     catch {
-        Exit-EAIScript -Code $script:ExitCodes.Failure -Message ('LiteLLM secret operation failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.Failure -Message ('LiteLLM secret operation failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
-    $ollamaEnvPath = $null
-    $litellmConfigPath = $null
+    try {
+        if ($PSCmdlet.ShouldProcess($config.RuntimeServiceName, 'Replace the previous EnterpriseSI management service and configure its access group')) {
+            Remove-ESIPreviousManagerService -ServiceName $config.RuntimeServiceName
+            $null = Ensure-ESIRuntimeAuthorizedGroup -GroupName $config.RuntimeAuthorizedGroup
+        }
+    }
+    catch {
+        Exit-ESIScript -Code $script:ExitCodes.ServiceFailed -Message ('Management service upgrade failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+    }
+
     if ($PSCmdlet.ShouldProcess((Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config'), 'Render runtime configuration files')) {
-        $ollamaEnvPath = Render-EAIOllamaEnvironment -Config $config
-        $litellmConfigPath = Render-EAILiteLLMConfiguration -Config $config
-        $runtimeConfigPath = Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json'
-        $runtimeConfigDirectory = Split-Path -Path $runtimeConfigPath -Parent
-        if (-not (Test-Path -LiteralPath $runtimeConfigDirectory -PathType Container)) {
-            New-Item -Path $runtimeConfigDirectory -ItemType Directory -Force | Out-Null
-        }
-        [ordered]@{
-            distro_name = [string]$config.WslDistroName
-            runtime_root = [string]$config.ProgramDataRoot
-            wslc_path = 'C:\Program Files\WSL\wslc.exe'
-            pipe_name = [string]$config.RuntimePipeName
-            network_name = [string]$config.WSLCNetworkName
-            ubuntu_rootfs_path = (Join-Path -Path ([string]$config.InstallRoot) -ChildPath ([string]$config.UbuntuRootfsRelativePath))
-            ollama_image_tar = (Join-Path -Path ([string]$config.InstallRoot) -ChildPath ([string]$config.OllamaImageTarRelativePath))
-            litellm_image_tar = (Join-Path -Path ([string]$config.InstallRoot) -ChildPath ([string]$config.LiteLLMImageTarRelativePath))
-            ollama_container = [string]$config.OllamaServiceName
-            litellm_container = [string]$config.LiteLLMServiceName
-            ollama_image = [string]$config.OllamaImageReference
-            litellm_image = [string]$config.LiteLLMImageReference
-            authorized_group = [string]$config.RuntimeAuthorizedGroup
-            monitor_interval_seconds = 5
-            litellm_config_path = 'C:\ProgramData\EnterpriseSI\Config\litellm.config.yaml'
-            litellm_key_path = 'C:\ProgramData\EnterpriseSI\Secrets\litellm-master-key.txt'
-            ollama_models_path = 'C:\ProgramData\EnterpriseSI\Models'
-        } | ConvertTo-Json -Depth 4 | ForEach-Object {
-            [System.IO.File]::WriteAllText($runtimeConfigPath, $_, [System.Text.UTF8Encoding]::new($false))
-        }
+        $null = Write-ESILiteLLMConfiguration -Config $config -PackageRoot (Get-ESIPackageRoot)
+        $null = Write-ESIRuntimeBrokerConfig -Config $config -ProgramDataRoot $config.ProgramDataRoot
     }
 
     try {
         foreach ($nativeServiceName in @($config.OllamaServiceName, $config.LiteLLMServiceName)) {
-            if (Test-EAIServiceExists -Name $nativeServiceName) {
-                Remove-EAIWindowsService -Config $config -Name $nativeServiceName
+            if (Test-ESIServiceExists -Name $nativeServiceName) {
+                Remove-ESIWindowsService -Config $config -Name $nativeServiceName
             }
         }
 
-        $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Runtime.exe'
+        $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Manager.exe'
         if (-not (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf)) {
-            throw ('EnterpriseSI-Runtime executable is missing: {0}' -f $runtimeExecutable)
+            throw ('EnterpriseSI-Manager executable is missing: {0}' -f $runtimeExecutable)
         }
         if ($PSCmdlet.ShouldProcess($config.RuntimeServiceName, 'Create or update WSLC runtime service')) {
-            Ensure-EAIWindowsService -Config $config -Name $config.RuntimeServiceName -Executable $runtimeExecutable -Arguments ('-config "{0}"' -f (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json')) -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Runtime') -Description 'EnterpriseSI WSLC runtime supervisor and local broker.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Runtime\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Runtime\stderr.log') -Password $ServiceAccountPassword
-            Set-EAIServiceRecovery -Name $config.RuntimeServiceName
+            Ensure-ESIWindowsService -Config $config -Name $config.RuntimeServiceName -Executable $runtimeExecutable -Arguments ('-config "{0}"' -f (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json')) -WorkingDirectory (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Runtime') -Description 'EnterpriseSI WSLC runtime supervisor and local broker.' -StdOutLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Runtime\stdout.log') -StdErrLog (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Runtime\stderr.log') -Password $ServiceAccountPassword
+            Set-ESIServiceRecovery -Name $config.RuntimeServiceName
         }
     }
     catch {
-        Exit-EAIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service configuration failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service configuration failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
     try {
         if ($PSCmdlet.ShouldProcess($config.FirewallRulePrefix, 'Create firewall rules')) {
-            Set-EAIFirewallRules -Config $config
+            Set-ESIFirewallRules -Config $config
         }
     }
     catch {
-        Exit-EAIScript -Code $script:ExitCodes.FirewallFailed -Message ('Firewall configuration failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.FirewallFailed -Message ('Firewall configuration failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
     try {
         if ($PSCmdlet.ShouldProcess($config.RuntimeServiceName, 'Start WSLC runtime service')) {
-            Start-EAIServiceSafe -Name $config.RuntimeServiceName
+            Start-ESIServiceSafe -Name $config.RuntimeServiceName
         }
     }
     catch {
-        Exit-EAIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service start failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.ServiceFailed -Message ('Service start failed: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
 
-    $validationResults = Invoke-EAIValidationSuite -Config $config -PersistReport
+    $validationResults = Invoke-ESIValidationSuite -Config $config -PersistReport
     if ($validationResults | Where-Object { $_.Status -eq 'FAIL' }) {
-        Write-EAIScriptLog -Message 'Post-install validation reported failures.' -Level 'ERROR'
+        Write-ESIScriptLog -Message 'Post-install validation reported failures.' -Level 'ERROR'
         $validationResults | ConvertTo-Json -Depth 6 | Write-Verbose
-        Exit-EAIScript -Code $script:ExitCodes.ValidationFailed -Message 'Installation validation failed.' -Level 'ERROR'
+        Exit-ESIScript -Code $script:ExitCodes.ValidationFailed -Message 'Installation validation failed.' -Level 'ERROR'
     }
 
     if ($PSCmdlet.ShouldProcess($config.RegistryKey, 'Write registry package state')) {
-        Write-EAIRegistryState -Config $config -ConfigPath $ConfigPath
+        Write-ESIRegistryState -Config $config -ConfigPath $ConfigPath
     }
 
-    Write-EAIRuntimeEvent -EntryType Information -EventId 1001 -Message 'EnterpriseSI installation completed successfully.'
-    Write-EAIScriptLog -Message 'EnterpriseSI installation completed successfully.' -Level 'INFO'
+    Write-ESIRuntimeEvent -EntryType Information -EventId 1001 -Message 'EnterpriseSI installation completed successfully.'
+    Write-ESIScriptLog -Message 'EnterpriseSI installation completed successfully.' -Level 'INFO'
     exit $script:ExitCodes.Success
 }
 catch {
     if ($script:LogPath) {
-        Write-EAIScriptLog -Message ('Unhandled install error: {0}' -f $_.Exception.Message) -Level 'ERROR'
+        Write-ESIScriptLog -Message ('Unhandled install error: {0}' -f $_.Exception.Message) -Level 'ERROR'
     }
     else {
         Write-Error $_.Exception.Message

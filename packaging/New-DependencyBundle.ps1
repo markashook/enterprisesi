@@ -16,12 +16,12 @@ if (-not $OutputPath) {
     $OutputPath = Split-Path $PSScriptRoot -Parent
 }
 
-function Write-EAIBuildLog {
+function Write-ESIBuildLog {
     param([string]$Message, [string]$Severity = 'INFO')
     Write-Host ('[{0}] [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Severity, $Message)
 }
 
-function Invoke-EAIArtifactDownload {
+function Invoke-ESIArtifactDownload {
     param(
         [string]$Url,
         [string]$Destination,
@@ -38,14 +38,14 @@ function Invoke-EAIArtifactDownload {
         if ($existingHash -eq $ExpectedHash.ToLower()) {
             return
         }
-        Write-EAIBuildLog "Existing artifact hash mismatch; redownloading: $Destination" 'WARN'
+        Write-ESIBuildLog "Existing artifact hash mismatch; redownloading: $Destination" 'WARN'
     }
 
     $previousProgressPreference = $ProgressPreference
     try {
         $ProgressPreference = 'SilentlyContinue'
         for ($attempt = 1; $attempt -le 3; $attempt++) {
-            Write-EAIBuildLog "Downloading $Url (attempt $attempt of 3)"
+            Write-ESIBuildLog "Downloading $Url (attempt $attempt of 3)"
             try {
                 Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
                 Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
@@ -61,7 +61,7 @@ function Invoke-EAIArtifactDownload {
                 if ($attempt -eq 3) {
                     throw ("Failed to download and verify {0} after 3 attempts: {1}" -f $Destination, $_.Exception.Message)
                 }
-                Write-EAIBuildLog "Download or verification failed; retrying: $($_.Exception.Message)" 'WARN'
+                Write-ESIBuildLog "Download or verification failed; retrying: $($_.Exception.Message)" 'WARN'
                 Start-Sleep -Seconds (2 * $attempt)
             }
         }
@@ -71,7 +71,7 @@ function Invoke-EAIArtifactDownload {
     }
 }
 
-function Test-EAIArtifactHash {
+function Test-ESIArtifactHash {
     param([string]$Path, [string]$ExpectedHash)
 
     if ([string]::IsNullOrWhiteSpace($ExpectedHash)) {
@@ -95,7 +95,7 @@ foreach ($dependencyName in @($lock.Dependencies.PSObject.Properties.Name)) {
         if (-not $dependency.DownloadUrl) {
             throw 'WSL dependency is missing DownloadUrl.'
         }
-        Invoke-EAIArtifactDownload -Url $dependency.DownloadUrl -Destination $destination -ExpectedHash $dependency.Sha256
+        Invoke-ESIArtifactDownload -Url $dependency.DownloadUrl -Destination $destination -ExpectedHash $dependency.Sha256
         continue
     }
 
@@ -152,13 +152,13 @@ foreach ($dependencyName in @($lock.Dependencies.PSObject.Properties.Name)) {
         }
         $go = Get-Command go.exe -ErrorAction SilentlyContinue
         if (-not $go) {
-            throw 'Go is required to build EnterpriseSI-Runtime.exe when it is absent.'
+            throw 'Go is required to build EnterpriseSI-Manager.exe when it is absent.'
         }
         Push-Location (Join-Path $OutputPath 'runtime-broker')
         try {
-            & $go.Source build -trimpath -ldflags '-s -w' -o $destination './cmd/enterprise-si-runtime'
+            & $go.Source build -trimpath -ldflags '-s -w' -o $destination './cmd/enterprise-si-manager'
             if ($LASTEXITCODE -ne 0) {
-                throw 'EnterpriseSI-Runtime broker build failed.'
+                throw 'EnterpriseSI-Manager broker build failed.'
             }
         }
         finally {
@@ -167,4 +167,4 @@ foreach ($dependencyName in @($lock.Dependencies.PSObject.Properties.Name)) {
     }
 }
 
-Write-EAIBuildLog 'Offline package dependencies staged successfully.'
+Write-ESIBuildLog 'Offline package dependencies staged successfully.'

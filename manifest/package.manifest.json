@@ -15,6 +15,6 @@
     { "Name": "UbuntuRootFS", "SourceDir": "vendor\\wsl", "InstallDir": "vendor\\wsl" },
     { "Name": "OllamaImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
     { "Name": "LiteLLMImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
-    { "Name": "RuntimeBroker", "SourceDir": "vendor\\service-wrapper", "InstallDir": "service-wrapper", "Service": "EnterpriseSI-Runtime" }
+    { "Name": "RuntimeBroker", "SourceDir": "vendor\\service-wrapper", "InstallDir": "service-wrapper", "Service": "EnterpriseSI-Manager" }
   ]
 }

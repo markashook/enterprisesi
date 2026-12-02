@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:EAIRequiredConfigFields = @(
+$script:ESIRequiredConfigFields = @(
     'PackageName',
     'PackageShortName',
     'InstallRoot',
@@ -26,7 +26,7 @@ $script:EAIRequiredConfigFields = @(
     'FirewallRulePrefix'
 )
 
-function Get-EAIConfigPath {
+function Get-ESIConfigPath {
     [CmdletBinding()]
     param()
 
@@ -39,7 +39,7 @@ function Get-EAIConfigPath {
     }
 }
 
-function Test-EAILoopbackUri {
+function Test-ESILoopbackUri {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -69,7 +69,7 @@ function Test-EAILoopbackUri {
     return ($address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and $bytes[0] -eq 127)
 }
 
-function Test-EAIConfigValid {
+function Test-ESIConfigValid {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -77,7 +77,7 @@ function Test-EAIConfigValid {
         [psobject]$Config
     )
 
-    foreach ($field in $script:EAIRequiredConfigFields) {
+    foreach ($field in $script:ESIRequiredConfigFields) {
         if ($field -notin $Config.PSObject.Properties.Name) {
             Write-Verbose ('Missing config field {0}' -f $field)
             return $false
@@ -100,7 +100,7 @@ function Test-EAIConfigValid {
         return $false
     }
 
-    if (-not (Test-EAILoopbackUri -UriString ([string]$Config.LiteLLMEndpoint))) {
+    if (-not (Test-ESILoopbackUri -UriString ([string]$Config.LiteLLMEndpoint))) {
         Write-Verbose 'LiteLLMEndpoint must be loopback-only.'
         return $false
     }
@@ -108,13 +108,13 @@ function Test-EAIConfigValid {
     return $true
 }
 
-function Read-EAIPackageConfig {
+function Read-ESIPackageConfig {
     [CmdletBinding()]
     param(
         [Parameter()]
         [Alias('ConfigPath')]
         [ValidateNotNullOrEmpty()]
-        [string]$Path = (Get-EAIConfigPath)
+        [string]$Path = (Get-ESIConfigPath)
     )
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
@@ -133,14 +133,79 @@ function Read-EAIPackageConfig {
         throw ('Failed to parse configuration file {0}. {1}' -f $Path, $_.Exception.Message)
     }
 
-    if (-not (Test-EAIConfigValid -Config $config)) {
+    if (-not (Test-ESIConfigValid -Config $config)) {
         throw ('Configuration file failed validation: {0}' -f $Path)
     }
 
     return $config
 }
 
-function Write-EAIRuntimeBrokerConfig {
+function Copy-ESIManagedRuntimePayload {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][psobject]$Config,
+        [Parameter(Mandatory = $true)][string]$PackageRoot
+    )
+
+    $files = [ordered]@{
+        ([string]$Config.UbuntuRootfsRelativePath) = [string]$Config.UbuntuRootfsRelativePath
+        ([string]$Config.OllamaImageTarRelativePath) = [string]$Config.OllamaImageTarRelativePath
+        ([string]$Config.LiteLLMImageTarRelativePath) = [string]$Config.LiteLLMImageTarRelativePath
+        'vendor\service-wrapper\EnterpriseSI-Manager.exe' = 'service-wrapper\EnterpriseSI-Manager.exe'
+    }
+    foreach ($relativePath in $files.Keys) {
+        $source = Join-Path $PackageRoot $relativePath
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "WSLC package artifact is missing: $relativePath"
+        }
+    }
+    foreach ($relativePath in $files.Keys) {
+        $source = Join-Path $PackageRoot $relativePath
+        $destination = Join-Path $Config.InstallRoot $files[$relativePath]
+        if ([IO.Path]::GetFullPath($source) -eq [IO.Path]::GetFullPath($destination)) { continue }
+        New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
+        Copy-Item -LiteralPath $source -Destination $destination -Force
+    }
+}
+
+function Write-ESILiteLLMConfiguration {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][psobject]$Config,
+        [Parameter(Mandatory = $true)][string]$PackageRoot
+    )
+
+    $configRoot = Join-Path $PackageRoot 'config'
+    $settings = Get-Content -LiteralPath (Join-Path $configRoot 'litellm.shared.yaml') -Raw -ErrorAction Stop
+    $approved = Get-Content -LiteralPath (Join-Path $configRoot 'approved-models.example.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+    $models = @($approved.Models | Where-Object { $_.Enabled -ne $false })
+    $modelList = if ($models.Count -gt 0) {
+        $backendUrl = ConvertTo-Json -InputObject ([string]$Config.OllamaEndpoint) -Compress
+        $modelLines = foreach ($model in $models) {
+            $alias = ConvertTo-Json -InputObject ([string]$model.Alias) -Compress
+            $backend = ConvertTo-Json -InputObject ([string]$model.Backend) -Compress
+@"
+  - model_name: $alias
+    litellm_params:
+      model: $backend
+      api_base: $backendUrl
+    model_info:
+      require_auth: true
+"@
+        }
+        "model_list:" + [Environment]::NewLine + ($modelLines -join [Environment]::NewLine)
+    } else {
+        'model_list: []'
+    }
+
+    $directory = Join-Path $Config.ProgramDataRoot 'Config'
+    New-Item -Path $directory -ItemType Directory -Force | Out-Null
+    $outputPath = Join-Path $directory 'litellm.config.yaml'
+    [IO.File]::WriteAllText($outputPath, $modelList + [Environment]::NewLine + $settings, [Text.UTF8Encoding]::new($false))
+    return $outputPath
+}
+
+function Write-ESIRuntimeBrokerConfig {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -172,6 +237,9 @@ function Write-EAIRuntimeBrokerConfig {
         litellm_image = [string]$Config.LiteLLMImageReference
         authorized_group = [string]$Config.RuntimeAuthorizedGroup
         monitor_interval_seconds = 5
+        litellm_config_path = Join-Path $configDirectory 'litellm.config.yaml'
+        litellm_key_path = Join-Path $ProgramDataRoot 'Secrets\litellm-master-key.txt'
+        ollama_models_path = Join-Path $ProgramDataRoot 'Models'
     }
     $path = Join-Path -Path $configDirectory -ChildPath 'runtime-broker.json'
     $runtimeConfigJson = $runtimeConfig | ConvertTo-Json -Depth 4
@@ -179,4 +247,4 @@ function Write-EAIRuntimeBrokerConfig {
     return $path
 }
 
-Export-ModuleMember -Function Get-EAIConfigPath, Read-EAIPackageConfig, Test-EAIConfigValid, Write-EAIRuntimeBrokerConfig
+Export-ModuleMember -Function Get-ESIConfigPath, Read-ESIPackageConfig, Test-ESIConfigValid, Copy-ESIManagedRuntimePayload, Write-ESILiteLLMConfiguration, Write-ESIRuntimeBrokerConfig

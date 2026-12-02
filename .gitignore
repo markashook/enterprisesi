@@ -1,10 +1,3 @@
-deployments/wsl2/.env
-deployments/wsl2/.*-volumes-migrated
-deployments/wsl2/data/ollama/
-deployments/wsl2/data/open-webui/
-deployments/wsl2/data/postgres/
-deployments/wsl2/venv-podman/
-
 # Build output (Build-Package.ps1, package and release workflows)
 /dist/
 

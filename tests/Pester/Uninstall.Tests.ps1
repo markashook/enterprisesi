@@ -50,3 +50,14 @@ Describe 'Uninstall - Script existence' {
         $content | Should -Match 'Preserving WSL distro by default'
     }
 }
+
+
+Describe 'Uninstall - WSLC request ordering' {
+    It 'requests optional distro removal before stopping the named-pipe service' {
+        $content = Get-Content -LiteralPath $UninstallScript -Raw
+        $removeDistro = $content.IndexOf("-request remove-distro")
+        $stopBroker = $content.IndexOf("Action = 'Stop runtime service'")
+        $removeDistro | Should -BeGreaterThan -1
+        $stopBroker | Should -BeGreaterThan $removeDistro
+    }
+}

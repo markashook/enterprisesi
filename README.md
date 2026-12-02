@@ -1,99 +1,29 @@
-# Enterprise Silicon Intern
+# EnterpriseSI
 
-EnterpriseSI is an early draft of a self-hosted AI platform for software engineering. The managed workstation deployment targets Microsoft Configuration Manager (MECM/SCCM) and runs inference and the model gateway in WSLC containers.
+EnterpriseSI runs language models locally on Windows workstations. Developers can connect an editor or chat client to ask questions about code, draft tests, or explain build errors.
 
-## Managed workstation architecture
+## Choose a deployment
 
-- **Ollama** runs model inference on the internal WSLC network.
-- **LiteLLM** provides the authenticated, OpenAI-compatible API on `http://127.0.0.1:4000` and routes approved model aliases to Ollama.
-- **EnterpriseSI-Runtime** is the Windows management and security layer. It supervises WSLC workloads and authorizes local management requests through a Windows named pipe.
-- The MECM package targets offline deployment and provides install, repair, validation, and uninstall entry points. The separate online WSL2 lab is described below.
+| Goal | Start here |
+| --- | --- |
+| Deploy to managed workstations | Use the [managed WSLC package](docs/admin/README.md). Microsoft Configuration Manager (MECM) distributes the offline package. |
+| Connect a client to an existing installation | Use the [client setup guide](docs/user/README.md). You need the gateway URL, an API key, and an available model name. |
 
-See the [target architecture](docs/engineering/architecture.md) for the managed runtime transition and the shared capabilities planned for software engineering teams.
+## How it works
 
-## Quick Start
+1. A client sends your request to the **API gateway** at http://127.0.0.1:4000/v1 on your workstation. The gateway checks your API key and chooses the model you requested.
+2. The **model runtime** runs the model and sends its response back through the gateway. The runtime stays inside the container network.
+3. In the managed package, **EnterpriseSI-Manager** is the Windows service that supervises the containers. It uses **WSLC**, the container runtime supplied with the Windows Subsystem for Linux.
 
-### MECM/SCCM Deployment
+The managed package is in development. Use a managed WSLC installation to validate offline packaging, Windows permissions, and the management service.
 
-See [`packaging/mecm/application-notes.md`](packaging/mecm/application-notes.md) for full setup instructions.
+## Repository guide
 
-| Command | Script |
-|---------|--------|
-| Install | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json` |
-| Repair | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json` |
-| Uninstall | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json` |
+| Location | Contents |
+| --- | --- |
+| [Managed scripts](scripts/) and [runtime broker](runtime-broker/) | Windows installation, repair, and container management |
+| [Shared and managed configuration](config/) | Gateway settings, approved models, and managed package policy |
+| [Packaging workflow](docs/ci/release-process.md) | How to build and verify the offline package |
+| [Engineering program](docs/engineering/use-case-catalog.md) | Use cases, [target architecture](docs/engineering/architecture.md), and [roadmap](docs/engineering/roadmap.md) |
 
-### Post-Install Validation
-
-```powershell
-.\scripts\Test-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
-```
-
-### WSL2 Linux Containers (Local/Lab)
-
-For the separate online, NVIDIA GPU container deployment:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deployments\wslc\start.ps1
-```
-
-This no-parameter launcher requests elevation, provisions Docker inside Ubuntu,
-detects engine resources, and starts Ollama, LiteLLM, PostgreSQL, disposable Redis,
-and Open WebUI. Writable state uses Linux-backed named volumes. For existing
-Docker/Podman installations, use `deployments/wsl2/install.ps1`.
-
-Read the [container deployment guide](deployments/wsl2/README.md) before upgrading:
-existing data requires explicit migration and the original Compose project name.
-This lab path provisions images and models online and uses its own local
-configuration and container network. Both stacks default to host port 4000,
-so start only one on that port.
-
-## Default Endpoints
-
-| Endpoint | Address | Access |
-|----------|---------|--------|
-| LiteLLM (user-facing) | `http://127.0.0.1:4000` | Requires API key |
-| Ollama (managed WSLC backend) | `http://EnterpriseSI-Ollama:11434` | Internal WSLC network |
-
-## Requirements
-
-- Windows 10 (build 17763) or later / Windows Server 2019 or later
-- x64 architecture
-- Local administrator privileges for install/repair/uninstall
-- No Internet access required at install time (offline-installable)
-
-## Documentation
-
-- **Enterprise AI program:** [use-case catalog](docs/engineering/use-case-catalog.md) · [target architecture](docs/engineering/architecture.md) · [roadmap and evaluation](docs/engineering/roadmap.md)
-- **Administrators:** [`docs/admin/`](docs/admin/)
-- **Users:** [`docs/user/`](docs/user/)
-- **CI/CD:** [`docs/ci/`](docs/ci/)
-- **Historical native-service design:** [`INTENT.md`](INTENT.md)
-- **WSL2 containers:** [deployment, migration, and tuning](deployments/wsl2/README.md)
-- **Security policy:** [`SECURITY.md`](SECURITY.md)
-
-## Repository Structure
-
-```
-.
-├── INTENT.md              # Design intent for maintainers
-├── config/                # Configuration templates
-├── scripts/               # Install, repair, uninstall, detection, validation
-│   └── modules/           # Reusable PowerShell modules
-├── packaging/             # Build scripts and MECM/SCCM files
-├── vendor/                # Vendored upstream components (populated by CI)
-├── manifest/              # Dependency lockfile, hashes, SBOM
-├── docs/                  # Administrator and user documentation
-├── tests/                 # Pester test scaffolding
-└── .github/workflows/     # CI, package, and release workflows
-```
-
-## Security
-
-This package does not:
-- Install language models (model content is a separate package)
-- Expose services to the LAN
-- Allow arbitrary model pulls by default
-- Commit plaintext secrets
-
-See [`SECURITY.md`](SECURITY.md) and [`docs/admin/threat-model.md`](docs/admin/threat-model.md) for details.
+See the [security policy](SECURITY.md) for the managed deployment's trust boundaries.

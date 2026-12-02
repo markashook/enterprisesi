@@ -1,8 +1,1 @@
-# EnterpriseSI Package SHA256 Hashes
-# Format: <SHA256>  <filename>
-# Generated during CI packaging. All placeholders must be replaced before release.
-#
-# PLACEHOLDER  ollama-windows-amd64.zip
-# PLACEHOLDER  python-embed-amd64.zip
-# PLACEHOLDER  litellm-wheelhouse.zip
-# PLACEHOLDER  nssm.zip
+# Release builds generate this manifest from verified dependency artifacts.

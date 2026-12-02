@@ -3,14 +3,14 @@
 ## Overview
 
 This document describes how to configure the EnterpriseSI Local Runtime and Gateway as a MECM/SCCM application.
-The production package uses one `EnterpriseSI-Runtime` Windows service, a
+The production package uses one `EnterpriseSI-Manager` Windows service, a
 service-account-owned Ubuntu WSLC distro, a dedicated internal WSLC network,
-and a loopback-only LiteLLM endpoint on port 4000.
+and a loopback-only API gateway endpoint on port 4000.
 
 ## Application Type
 
 - **Type:** Script Installer
-- **Platform:** Windows 10 (1809+) / Windows Server 2019+, x64
+- **Platform:** Windows x64 with bundled WSL/WSLC support
 - **Requires elevation:** Yes (must run as Local System or equivalent)
 - **Offline:** Yes — no Internet access required on the target workstation
 
@@ -90,9 +90,10 @@ The content source must be accessible from the distribution point(s). The vendor
 
 ## Prerequisites
 
-- Windows 10 1809 (build 17763) or later, or Windows Server 2019 or later
+- Windows x64 compatible with the bundled WSL MSI and WSLC
 - x64 architecture
-- No additional software prerequisites required at install time
+- Hardware virtualization and local Windows feature content for Virtual Machine Platform
+- The installer uses the bundled, verified WSL MSI if WSLC is missing. Handle exit code 3010 as a soft reboot and rerun installation after the restart.
 
 ## Service Account
 
@@ -110,7 +111,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Enterpris
 
 - **Windows Firewall loopback enforcement:** Windows Firewall cannot guarantee per-process isolation for all loopback traffic. The primary protection is the loopback-only service binding. See `docs/admin/firewall.md` for details.
 - **Local administrator bypass:** Local administrators can bypass all workstation-local controls. This package is not a substitute for enterprise-level network controls.
-- **LiteLLM is a Python application:** LiteLLM runs via a vendored Python runtime. Startup may be slower than a native Windows executable.
+- **WSLC readiness:** A running Windows broker service does not establish authenticated inference. Validate the gateway and run a chat with an approved offline model.
 
 ## Troubleshooting
 

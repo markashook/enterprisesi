@@ -34,7 +34,7 @@
     "RuntimeBroker": {
       "Version": "source-built",
       "Sha256": "",
-      "ArtifactFilename": "EnterpriseSI-Runtime.exe",
+      "ArtifactFilename": "EnterpriseSI-Manager.exe",
       "VendorPath": "vendor/service-wrapper"
     }
   }

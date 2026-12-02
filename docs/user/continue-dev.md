@@ -31,14 +31,8 @@ Edit your Continue.dev configuration file (`~/.continue/config.json` or via the 
 
 Replace `<your-api-key>` with your actual API key.
 
-For the [WSL2 lab stack](../../deployments/wsl2/README.md), use the configured
-alias such as `local/granite3.1-dense:8b-instruct-q4_K_M` instead of the native
-package's example aliases, and set `apiBase` to `http://127.0.0.1:4000/v1`.
-Ollama has no published host port in the container deployment.
-
 ## Notes
 
-- Use `http://127.0.0.1:4000` as the API base — this is the LiteLLM gateway
-- Do not point Continue.dev directly at Ollama (`http://127.0.0.2:11434`)
+- Use `http://127.0.0.1:4000` as the API gateway base URL
 - Available model names depend on what your administrator has approved
 - Model installation is administrator-managed

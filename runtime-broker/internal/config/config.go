@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 )
 
+const ManagerServiceName = "EnterpriseSI-Manager"
+
 type Config struct {
 	DistroName         string `json:"distro_name"`
 	RuntimeRoot        string `json:"runtime_root"`
@@ -38,13 +40,13 @@ func Defaults() Config {
 		RootFSPath:         `C:\Program Files\EnterpriseSI\vendor\wsl\ubuntu-enterprisesi-rootfs.tar`,
 		OllamaImageTar:     `C:\Program Files\EnterpriseSI\vendor\wslc\ollama.tar`,
 		LiteLLMImageTar:    `C:\Program Files\EnterpriseSI\vendor\wslc\litellm.tar`,
-		PipeName:           "EnterpriseSI-Runtime",
+		PipeName:           ManagerServiceName,
 		NetworkName:        "EnterpriseSI",
 		OllamaContainer:    "EnterpriseSI-Ollama",
 		LiteLLMContainer:   "EnterpriseSI-LiteLLM",
 		OllamaImage:        "enterprisesi/ollama:placeholder",
 		LiteLLMImage:       "enterprisesi/litellm:placeholder",
-		AuthorizedGroup:    "EnterpriseSI-Runtime-Users",
+		AuthorizedGroup:    ManagerServiceName + "-Users",
 		MonitorIntervalSec: 5,
 		LiteLLMConfigPath:  `C:\ProgramData\EnterpriseSI\Config\litellm.config.yaml`,
 		LiteLLMKeyPath:     `C:\ProgramData\EnterpriseSI\Secrets\litellm-master-key.txt`,

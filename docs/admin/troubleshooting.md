@@ -1,12 +1,11 @@
 # Troubleshooting Guide
 
-The commands below target the MECM WSLC runtime. Developer deployments under
-`deployments/wsl2/` and `deployments/wslc/` are separate and use different engines.
+The commands below target the MECM WSLC runtime.
 
 ## Checking Service Status
 
 ```powershell
-Get-Service -Name 'EnterpriseSI-Runtime' | Format-Table -AutoSize
+Get-Service -Name 'EnterpriseSI-Manager' | Format-Table -AutoSize
 ```
 
 ## Running Validation
@@ -30,16 +29,16 @@ Get-Service -Name 'EnterpriseSI-Runtime' | Format-Table -AutoSize
 3. Verify vendor binaries are present in `C:\Program Files\EnterpriseSI\`
 4. Run repair: `.\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json`
 
-### LiteLLM returns 401 Unauthorized
+### The API gateway returns 401 Unauthorized
 
 This is correct behavior for unauthenticated requests. Ensure your client is sending the correct API key.
 
-See [user documentation](../../user/api-key-use.md) for how to configure the API key in your client.
+See [user documentation](../user/api-key-use.md) for how to configure the API key in your client.
 
-### LiteLLM returns 404 for model name
+### The API gateway returns 404 for model name
 
 The requested model alias is not in the approved models list. Check:
-- `C:\ProgramData\EnterpriseSI\Config\approved-models.json`
+- `config/approved-models.example.json in the extracted package`
 - Ensure the model alias matches exactly (case-sensitive)
 
 ### Validation shows WARN for loopback firewall isolation
@@ -64,7 +63,7 @@ Run repair to restore ACLs:
 Verify:
 1. Registry key exists: `Get-Item 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'`
 2. PackageVersion matches VERSION file
-3. Both services exist: `Get-Service -Name 'EnterpriseSI-*'`
+3. The runtime management service exists: `Get-Service -Name 'EnterpriseSI-Manager'`
 4. Install root exists: `Test-Path 'C:\Program Files\EnterpriseSI'`
 
 ### Log file locations
@@ -74,5 +73,5 @@ Verify:
 | Install | `C:\ProgramData\EnterpriseSI\Logs\Install\install.log` |
 | Repair | `C:\ProgramData\EnterpriseSI\Logs\Repair\repair.log` |
 | Uninstall | `C:\ProgramData\EnterpriseSI\Logs\Uninstall\uninstall.log` |
-| LiteLLM runtime | `C:\ProgramData\EnterpriseSI\Logs\LiteLLM\` |
-| Ollama runtime | `C:\ProgramData\EnterpriseSI\Logs\Ollama\` |
+| API gateway logs | `C:\ProgramData\EnterpriseSI\Logs\LiteLLM\` |
+| Model runtime logs | `C:\ProgramData\EnterpriseSI\Logs\Ollama\` |

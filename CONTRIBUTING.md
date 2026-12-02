@@ -105,8 +105,7 @@ contribution under that license.
 ## Before you submit
 
 - Keep changes focused and avoid unrelated edits.
-- Run the validation steps in
-  [.agents/validation.md](.agents/validation.md) that apply to your change.
+- Run the checks in [AGENTS.md](AGENTS.md#verification) that apply to your change.
 - Update the documentation that describes the behavior you changed.
 - Do not commit secrets, credentials, `.env` files, runtime data, or vendored
   binaries. See [.gitignore](.gitignore).

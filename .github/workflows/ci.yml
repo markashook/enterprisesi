@@ -32,9 +32,12 @@ jobs:
 
           foreach ($file in $psFiles) {
             try {
+              $tokens = $null
+              $parseErrors = $null
               $null = [System.Management.Automation.Language.Parser]::ParseFile(
-                $file.FullName, [ref]$null, [ref]$null
+                $file.FullName, [ref]$tokens, [ref]$parseErrors
               )
+              if ($parseErrors) { throw ($parseErrors.Message -join '; ') }
               Write-Host "  PASS: $($file.FullName)"
             } catch {
               Write-Host "  FAIL: $($file.FullName) - $($_.Exception.Message)"
@@ -118,12 +121,8 @@ jobs:
             }
             Import-Module powershell-yaml -ErrorAction Stop
 
-            # Compose-specific tags and merges are validated by Compose below.
             $yamlFiles = Get-ChildItem -Path . -Recurse -Include '*.yml','*.yaml' |
-              Where-Object {
-                $_.FullName -notmatch '\\\.git\\' -and
-                $_.FullName -notmatch '\\deployments\\wsl2\\docker-compose[^\\]*\.yml$'
-              }
+              Where-Object { $_.FullName -notmatch '\\\.git\\' }
 
             $failed = @()
             foreach ($file in $yamlFiles) {
@@ -144,36 +143,28 @@ jobs:
             Write-Host "powershell-yaml not available, skipping YAML validation: $($_.Exception.Message)"
           }
 
-      - name: Validate WSL Compose and provisioning
-        shell: powershell
-        run: |
-          python -B -m unittest discover -s tests -p test_wsl_deployment.py -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Check default endpoints are loopback-only
+      - name: Check managed WSLC endpoints and offline policy
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $config = Get-Content 'config\enterprisesi.package.json' -Raw | ConvertFrom-Json
           $failed = $false
 
-          $litellmEndpoint = $config.LiteLLMEndpoint
-          $ollamaEndpoint = $config.OllamaEndpoint
+          $expectedGateway = 'http://127.0.0.1:4000'
+          $expectedBackend = "http://$($config.OllamaServiceName):11434"
 
-          # LiteLLM must bind to 127.0.0.1
-          if ($litellmEndpoint -notmatch '^http://127\.') {
-            Write-Host "FAIL: LiteLLMEndpoint '$litellmEndpoint' is not loopback-only (must match 127.x.x.x)"
+          if ($config.LiteLLMEndpoint -ne $expectedGateway) {
+            Write-Host "FAIL: LiteLLMEndpoint must match the WSLC broker's loopback binding ($expectedGateway)"
             $failed = $true
           } else {
-            Write-Host "PASS: LiteLLMEndpoint is loopback: $litellmEndpoint"
+            Write-Host "PASS: LiteLLMEndpoint uses the host loopback binding"
           }
 
-          # Ollama must bind to 127.x.x.x
-          if ($ollamaEndpoint -notmatch '^http://127\.') {
-            Write-Host "FAIL: OllamaEndpoint '$ollamaEndpoint' is not loopback-only (must match 127.x.x.x)"
+          if ($config.OllamaEndpoint -ne $expectedBackend) {
+            Write-Host "FAIL: OllamaEndpoint must use the internal WSLC container address ($expectedBackend)"
             $failed = $true
           } else {
-            Write-Host "PASS: OllamaEndpoint is loopback: $ollamaEndpoint"
+            Write-Host "PASS: OllamaEndpoint uses the internal WSLC container address"
           }
 
           # RuntimeModelPullsEnabled must be false by default
@@ -307,6 +298,7 @@ jobs:
 
           $result = Invoke-Pester -Configuration $pesterConfig
 
+          if ($result.TotalCount -eq 0) { throw 'No managed Pester tests ran.' }
           if ($result.FailedCount -gt 0) {
             Write-Host "$($result.FailedCount) Pester test(s) failed."
             exit 1

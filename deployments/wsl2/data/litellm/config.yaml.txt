@@ -1,3 +1,0 @@
-# LiteLLM gateway settings appended to the generated model list by
-# provision-models.sh. Add litellm_settings/general_settings here and rerun
-# a deployment helper to publish changes.

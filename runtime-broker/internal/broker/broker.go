@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/Microsoft/go-winio"
-	"github.com/markashook/enterpriseai/runtime-broker/internal/config"
-	"github.com/markashook/enterpriseai/runtime-broker/internal/supervisor"
+	"github.com/markashook/enterprisesi/runtime-broker/internal/config"
+	"github.com/markashook/enterprisesi/runtime-broker/internal/supervisor"
 	"golang.org/x/sys/windows/svc/eventlog"
 )
 
@@ -42,10 +42,10 @@ func New(cfg config.Config) (*Broker, error) {
 }
 
 func (b *Broker) Run(ctx context.Context) error {
-	eventLog, eventLogErr := eventlog.Open("EnterpriseSI-Runtime")
+	eventLog, eventLogErr := eventlog.Open(config.ManagerServiceName)
 	if eventLogErr == nil {
 		defer eventLog.Close()
-		_ = eventLog.Info(1001, "EnterpriseSI-Runtime broker started")
+		_ = eventLog.Info(1001, config.ManagerServiceName+" broker started")
 	}
 
 	pipePath := `\\.\pipe\` + b.cfg.PipeName

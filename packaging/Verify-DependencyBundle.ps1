@@ -1,112 +1,72 @@
 #Requires -Version 5.1
-<#
-.SYNOPSIS
-    Verifies that all vendored dependency bundles match the declared SHA256 hashes.
-
-.DESCRIPTION
-    Reads manifest/dependencies.lock.json and manifest/hashes.sha256 to verify
-    that staged vendor content matches expected hashes.
-
-.PARAMETER LockFilePath
-    Path to dependencies.lock.json.
-
-.PARAMETER HashesFilePath
-    Path to hashes.sha256.
-
-.PARAMETER VendorRoot
-    Root vendor directory path.
-#>
-
 [CmdletBinding()]
 param(
-    [Parameter()]
-    [string]$LockFilePath,
-
-    [Parameter()]
-    [string]$HashesFilePath,
-
-    [Parameter()]
-    [string]$VendorRoot
+    [string]$LockFilePath = (Join-Path $PSScriptRoot '..\manifest\dependencies.lock.json'),
+    [string]$PackageConfigPath = (Join-Path $PSScriptRoot '..\config\enterprisesi.package.json'),
+    [string]$VendorRoot = (Join-Path $PSScriptRoot '..\vendor'),
+    [switch]$MetadataOnly
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$ScriptRoot = $PSScriptRoot
-if (-not $LockFilePath) {
-    $LockFilePath = Join-Path (Split-Path $ScriptRoot -Parent) 'manifest\dependencies.lock.json'
-}
-if (-not $HashesFilePath) {
-    $HashesFilePath = Join-Path (Split-Path $ScriptRoot -Parent) 'manifest\hashes.sha256'
-}
-if (-not $VendorRoot) {
-    $VendorRoot = Join-Path (Split-Path $ScriptRoot -Parent) 'vendor'
-}
-
-function Write-Log {
-    param([string]$Message, [string]$Severity = 'INFO')
-    $ts = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-    Write-Host "[$ts] [$Severity] $Message"
-}
-
-$allPassed = $true
-
 try {
-    Write-Log "Verifying dependency bundle hashes..."
-
-    if (-not (Test-Path $LockFilePath)) {
-        Write-Log "Lock file not found: $LockFilePath" 'ERROR'
-        exit 5
+    $dependencies = (Get-Content -LiteralPath $LockFilePath -Raw | ConvertFrom-Json).Dependencies
+    $config = Get-Content -LiteralPath $PackageConfigPath -Raw | ConvertFrom-Json
+    $requiredPaths = [ordered]@{
+        WSL = $config.WslInstallerRelativePath
+        UbuntuRootFS = $config.UbuntuRootfsRelativePath
+        OllamaImage = $config.OllamaImageTarRelativePath
+        LiteLLMImage = $config.LiteLLMImageTarRelativePath
+        RuntimeBroker = 'vendor\service-wrapper\EnterpriseSI-Manager.exe'
+    }
+    $imageReferences = @{
+        OllamaImage = $config.OllamaImageReference
+        LiteLLMImage = $config.LiteLLMImageReference
+    }
+    if ($dependencies.PSObject.Properties.Name.Count -ne $requiredPaths.Count) {
+        throw 'The release lock must list exactly the managed package dependencies.'
     }
 
-    $lockContent = Get-Content $LockFilePath -Raw | ConvertFrom-Json
-    $deps = $lockContent.Dependencies
-    $props = $deps | Get-Member -MemberType NoteProperty | Select-Object -ExpandProperty Name
-
-    foreach ($depName in $props) {
-        $dep = $deps.$depName
-        $vendorDir = Join-Path $VendorRoot ($dep.VendorPath.Replace('vendor/', '').Replace('/', '\'))
-        if (-not (Test-Path $vendorDir)) {
-            Write-Log "Vendor directory not found for ${depName}: $vendorDir" 'ERROR'
-            $allPassed = $false
-            continue
+    $hashLines = foreach ($name in $requiredPaths.Keys) {
+        $entry = $dependencies.PSObject.Properties[$name]
+        if ($null -eq $entry) { throw "Release lock is missing $name." }
+        $dependency = $entry.Value
+        if ($dependency.Version -notmatch '^[a-z0-9][a-z0-9.-]*$' -or $dependency.Version -match '^(latest|placeholder)$') {
+            throw "$name must have a pinned release version."
         }
-
-        # Check if vendor dir has actual content (not just .gitkeep)
-        $items = Get-ChildItem $vendorDir -File | Where-Object { $_.Name -ne '.gitkeep' }
-        if (-not $items) {
-            Write-Log "Vendor directory for ${depName} is empty (no content beyond .gitkeep): $vendorDir" 'WARN'
-            continue
+        if ($dependency.Sha256 -notmatch '^[a-f0-9]{64}$' -or $dependency.Sha256 -match '^0{64}$') {
+            throw "$name must have a verified SHA256 in the release lock."
         }
-
-        $artifactPath = Join-Path $vendorDir ([string]$dep.ArtifactFilename)
-        if (-not (Test-Path $artifactPath -PathType Leaf)) {
-            Write-Log "Artifact missing for ${depName}: $artifactPath" 'ERROR'
-            $allPassed = $false
-            continue
+        $lockedPath = "$($dependency.VendorPath)/$($dependency.ArtifactFilename)" -replace '\\', '/'
+        if ($lockedPath -notmatch '^vendor/(?:[a-z0-9_-]+/)+[a-z0-9_-][a-z0-9_.-]*$' -or
+            $lockedPath -ne ($requiredPaths[$name] -replace '\\', '/')) {
+            throw "$name artifact path must match the package configuration."
         }
-
-        if (-not [string]::IsNullOrWhiteSpace([string]$dep.Sha256)) {
-            $actualHash = (Get-FileHash -Path $artifactPath -Algorithm SHA256).Hash.ToLower()
-            if ($actualHash -ne ([string]$dep.Sha256).ToLower()) {
-                Write-Log "Hash mismatch for ${depName}: expected $($dep.Sha256), got $actualHash" 'ERROR'
-                $allPassed = $false
-                continue
+        if ($imageReferences.ContainsKey($name)) {
+            if ($dependency.ImageReference -notmatch '^[^\s@]+@sha256:[a-f0-9]{64}$' -or
+                $dependency.ImageReference -match ':latest@sha256:|@sha256:0{64}$' -or
+                $dependency.ImageReference -cne $imageReferences[$name]) {
+                throw "$name must use the same immutable image digest in the release lock and package configuration."
             }
         }
 
-        Write-Log "Vendor directory for ${depName}: $vendorDir ($(($items | Measure-Object).Count) files)"
+        if (-not $MetadataOnly) {
+            $artifactPath = Join-Path $VendorRoot $lockedPath.Substring('vendor/'.Length)
+            if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
+                throw "Release artifact missing for $name ($artifactPath)."
+            }
+            $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
+            if ($actualHash -ne $dependency.Sha256) {
+                throw "SHA256 mismatch for $name ($artifactPath)."
+            }
+            '{0}  {1}' -f $actualHash.ToLowerInvariant(), $dependency.ArtifactFilename
+        }
     }
-
-    if ($allPassed) {
-        Write-Log "Dependency bundle verification passed."
-        exit 0
-    } else {
-        Write-Log "Dependency bundle verification FAILED." 'ERROR'
-        exit 5
-    }
-
-} catch {
-    Write-Log "Fatal error during verification: $($_.Exception.Message)" 'ERROR'
+    if (-not $MetadataOnly) { $hashLines }
+    exit 0
+}
+catch {
+    Write-Error -Message $_.Exception.Message -ErrorAction Continue
     exit 5
 }

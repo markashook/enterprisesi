@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/markashook/enterpriseai/runtime-broker/internal/config"
+	"github.com/markashook/enterprisesi/runtime-broker/internal/config"
 )
 
 type Supervisor struct {

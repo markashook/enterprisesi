@@ -1,93 +1,23 @@
-# Configuration Reference
+# Managed WSLC configuration
 
-This reference covers the production MECM WSLC package. Deployments under
-`deployments/wsl2/` and `deployments/wslc/` are developer deployments and do not
-use the MECM service or lifecycle.
+The managed package reads config/enterprisesi.package.json. The current implementation uses Ollama as the model runtime and LiteLLM as the API gateway. Their names appear in the configuration keys and paths below.
 
-## Package Configuration
+| Setting | Managed package usage |
+| --- | --- |
+| InstallRoot, ProgramDataRoot | Default to C:\Program Files\EnterpriseSI and C:\ProgramData\EnterpriseSI. |
+| ServiceAccountName | Local Windows service identity, svc_EnterpriseSI by default. |
+| RuntimeServiceName, RuntimePipeName | Windows management service and its named pipe. Both default to EnterpriseSI-Manager. |
+| RuntimeAuthorizedGroup | Local group authorized to control the manager. Defaults to EnterpriseSI-Manager-Users. |
+| WslDistroName, WSLCNetworkName | Managed WSL distribution and internal network. Both default to EnterpriseSI. |
+| OllamaServiceName, LiteLLMServiceName | Container names for the model runtime and API gateway, respectively. |
+| OllamaEndpoint | Internal model runtime address. Defaults to http://EnterpriseSI-Ollama:11434. |
+| LiteLLMEndpoint | API gateway address. Use http://127.0.0.1:4000 to match the manager's host binding. |
+| WslInstallerRelativePath, UbuntuRootfsRelativePath, OllamaImageTarRelativePath, LiteLLMImageTarRelativePath | Local package artifact paths. Keep these aligned with the release dependency lock. |
+| OllamaImageReference, LiteLLMImageReference | Model runtime and API gateway image references. Release builds require matching digest pins in the lock. |
+| RuntimeModelPullsEnabled | Required to be false. Deliver approved model files offline. |
+| RequireLiteLLMApiKey | Keep true for the managed gateway. |
+| FirewallRulePrefix | Prefix for package-owned firewall rules. |
 
-The primary configuration file is `config/enterprisesi.package.json`.
+Install and repair use [the shared API gateway settings](../../config/litellm.shared.yaml) and the approved-model list to build the gateway configuration. They generate Config\runtime-broker.json and Config\litellm.config.yaml under ProgramData. The gateway master key is stored at Secrets\litellm-master-key.txt. Define model aliases in config/approved-models.example.json in the package content before installing or repairing. Protect secret files and use the authorized provisioning process to distribute inference credentials.
 
-| Field | Default | Description |
-|-------|---------|-------------|
-| `PackageName` | EnterpriseSI Local Runtime and Gateway | Display name |
-| `PackageShortName` | EnterpriseSI | Short name used in paths |
-| `InstallRoot` | `C:\Program Files\EnterpriseSI` | Installation directory |
-| `ProgramDataRoot` | `C:\ProgramData\EnterpriseSI` | Data directory |
-| `ServiceAccountName` | `svc_EnterpriseSI` | Local service account name |
-| `RuntimeServiceName` | `EnterpriseSI-Runtime` | Single WSLC runtime Windows service |
-| `RuntimePipeName` | `EnterpriseSI-Runtime` | Named-pipe broker name |
-| `RuntimeAuthorizedGroup` | `EnterpriseSI-Runtime-Users` | Local or domain group allowed to control runtime |
-| `WslDistroName` | `EnterpriseSI` | Distro owned by `svc_EnterpriseSI` |
-| `WSLCNetworkName` | `EnterpriseSI` | Internal WSLC runtime network |
-| `OllamaContainer` | `EnterpriseSI-Ollama` | Internal Ollama container name |
-| `LiteLLMContainer` | `EnterpriseSI-LiteLLM` | LiteLLM container name |
-| `OllamaEndpoint` | `http://EnterpriseSI-Ollama:11434` | Ollama network alias; not host-published |
-| `LiteLLMEndpoint` | `http://127.0.0.1:4000` | LiteLLM binding (loopback only) |
-| `RuntimeModelPullsEnabled` | `false` | Allow runtime model pulls (must remain false in production) |
-| `ApprovedModelRegistryUrl` | `` | Required if RuntimeModelPullsEnabled=true |
-| `RequireLiteLLMApiKey` | `true` | Require API key for all LiteLLM requests |
-| `FirewallRulePrefix` | `EnterpriseSI-` | Prefix for all package firewall rules |
-| `PreserveProgramDataOnUninstall` | `true` | Keep ProgramData on uninstall |
-| `DisableServiceAccountOnUninstall` | `true` | Disable (not delete) service account on uninstall |
-| `RemoveServiceAccountOnUninstall` | `false` | Remove service account on uninstall |
-| `FailIfRegistryUrlMissingWhenPullsEnabled` | `true` | Fail validation if pulls enabled but registry URL missing |
-
-## Non-Negotiable Configuration Values
-
-The following values **must not** be changed in production deployments:
-- `RequireLiteLLMApiKey` must be `true`
-- `RuntimeModelPullsEnabled` must be `false` unless a valid `ApprovedModelRegistryUrl` is set
-- `OllamaEndpoint` must be a loopback address (127.x.x.x)
-- `LiteLLMEndpoint` must be a loopback address (127.x.x.x)
-
-## LiteLLM Configuration
-
-The active LiteLLM configuration is rendered from `config/litellm.config.template.yaml` during install/repair and placed at:
-
-```
-C:\ProgramData\EnterpriseSI\Config\litellm.config.yaml
-```
-
-Do not edit the active config file directly; edit the template and run repair.
-
-## Ollama Configuration
-
-Ollama environment variables are rendered from `config/ollama.env.template` during install/repair and placed at:
-
-```
-C:\ProgramData\EnterpriseSI\Config\ollama.env
-```
-
-## Approved Models
-
-The approved model list is defined in `config/approved-models.example.json`. Copy and customize this file for your deployment. LiteLLM will only expose model aliases defined in the approved models list.
-
-## API Key
-
-The LiteLLM API key is stored at:
-
-```
-C:\ProgramData\EnterpriseSI\Secrets\litellm.key
-```
-
-This file is protected by filesystem ACLs. Only `SYSTEM`, `Administrators`, and `svc_EnterpriseSI` have read access. Normal users have no access.
-
-**Never commit the API key to source control.**
-
-## Registry Values
-
-Package state is written to:
-```
-HKLM:\Software\EnterpriseSI\LocalRuntimeGateway
-```
-
-Values:
-- `DisplayName` — Package display name
-- `DisplayVersion` — Installed version
-- `InstallRoot` — Installation root path
-- `ProgramDataRoot` — ProgramData root path
-- `OllamaVersion` — Installed Ollama version
-- `LiteLLMVersion` — Installed LiteLLM version
-- `PackageVersion` — Package version
-- `InstalledOn` — Installation timestamp
+The installed package version is recorded at HKLM:\Software\EnterpriseSI\LocalRuntimeGateway.

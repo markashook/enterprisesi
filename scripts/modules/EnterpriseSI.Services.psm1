@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-function ConvertTo-EAIServicePlainText {
+function ConvertTo-ESIServicePlainText {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -20,7 +20,7 @@ function ConvertTo-EAIServicePlainText {
     }
 }
 
-function Get-EAIServiceCredential {
+function Get-ESIServiceCredential {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -35,7 +35,7 @@ function Get-EAIServiceCredential {
     return New-Object System.Management.Automation.PSCredential(('.\{0}' -f $ServiceAccountName), $Password)
 }
 
-function Get-EAIServiceDefinition {
+function Get-ESIServiceDefinition {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -46,7 +46,7 @@ function Get-EAIServiceDefinition {
     return Get-CimInstance -ClassName Win32_Service -Filter ('Name = "{0}"' -f $ServiceName) -ErrorAction SilentlyContinue
 }
 
-function Test-EAIServiceExists {
+function Test-ESIServiceExists {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -54,10 +54,10 @@ function Test-EAIServiceExists {
         [string]$ServiceName
     )
 
-    return ($null -ne (Get-EAIServiceDefinition -ServiceName $ServiceName))
+    return ($null -ne (Get-ESIServiceDefinition -ServiceName $ServiceName))
 }
 
-function Test-EAIServiceRunning {
+function Test-ESIServiceRunning {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -69,7 +69,7 @@ function Test-EAIServiceRunning {
     return ($null -ne $service -and $service.Status -eq [System.ServiceProcess.ServiceControllerStatus]::Running)
 }
 
-function New-EAIOllamaService {
+function New-ESIOllamaService {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -89,19 +89,19 @@ function New-EAIOllamaService {
         [System.Security.SecureString]$Password
     )
 
-    if (Test-EAIServiceExists -ServiceName $ServiceName) {
-        Remove-EAIService -ServiceName $ServiceName | Out-Null
+    if (Test-ESIServiceExists -ServiceName $ServiceName) {
+        Remove-ESIService -ServiceName $ServiceName | Out-Null
     }
 
     # TODO: Verify the exact Ollama Windows service command line for the packaged runtime version.
     $binaryPath = ('"{0}" serve' -f $ExecutablePath)
-    $credential = Get-EAIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
+    $credential = Get-ESIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
     New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseSI local Ollama backend bound to 127.0.0.2:11434' -StartupType Automatic
-    Set-EAIServiceRecovery -ServiceName $ServiceName | Out-Null
-    return Get-EAIServiceDefinition -ServiceName $ServiceName
+    Set-ESIServiceRecovery -ServiceName $ServiceName | Out-Null
+    return Get-ESIServiceDefinition -ServiceName $ServiceName
 }
 
-function New-EAILiteLLMService {
+function New-ESILiteLLMService {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -125,29 +125,29 @@ function New-EAILiteLLMService {
         [System.Security.SecureString]$Password
     )
 
-    if (Test-EAIServiceExists -ServiceName $ServiceName) {
-        Remove-EAIService -ServiceName $ServiceName | Out-Null
+    if (Test-ESIServiceExists -ServiceName $ServiceName) {
+        Remove-ESIService -ServiceName $ServiceName | Out-Null
     }
 
     $configPath = Join-Path -Path $ProgramDataRoot -ChildPath 'Config\litellm.config.yaml'
     # TODO: Verify the exact LiteLLM proxy startup command for the packaged Windows runtime.
     $binaryPath = ('"{0}" -m litellm.proxy --config "{1}" --host 127.0.0.1 --port 4000' -f $PythonPath, $configPath)
-    $credential = Get-EAIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
+    $credential = Get-ESIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
     New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseSI LiteLLM gateway bound to 127.0.0.1:4000' -StartupType Automatic
-    Set-EAIServiceRecovery -ServiceName $ServiceName | Out-Null
-    return Get-EAIServiceDefinition -ServiceName $ServiceName
+    Set-ESIServiceRecovery -ServiceName $ServiceName | Out-Null
+    return Get-ESIServiceDefinition -ServiceName $ServiceName
 }
 
-function New-EAIRuntimeService {
+function New-ESIRuntimeService {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ServiceName = 'EnterpriseSI-Runtime',
+        [string]$ServiceName = 'EnterpriseSI-Manager',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$ExecutablePath = 'C:\Program Files\EnterpriseSI\service-wrapper\EnterpriseSI-Runtime.exe',
+        [string]$ExecutablePath = 'C:\Program Files\EnterpriseSI\service-wrapper\EnterpriseSI-Manager.exe',
 
         [Parameter()]
         [ValidateNotNullOrEmpty()]
@@ -162,19 +162,19 @@ function New-EAIRuntimeService {
         [System.Security.SecureString]$Password
     )
 
-    if (Test-EAIServiceExists -ServiceName $ServiceName) {
-        Remove-EAIService -ServiceName $ServiceName | Out-Null
+    if (Test-ESIServiceExists -ServiceName $ServiceName) {
+        Remove-ESIService -ServiceName $ServiceName | Out-Null
     }
 
     $configPath = Join-Path -Path $ProgramDataRoot -ChildPath 'Config\runtime-broker.json'
     $binaryPath = ('"{0}" -config "{1}"' -f $ExecutablePath, $configPath)
-    $credential = Get-EAIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
+    $credential = Get-ESIServiceCredential -ServiceAccountName $ServiceAccountName -Password $Password
     New-Service -Name $ServiceName -BinaryPathName $binaryPath -Credential $credential -DisplayName $ServiceName -Description 'EnterpriseSI WSLC container runtime supervisor and local broker' -StartupType Automatic
-    Set-EAIServiceRecovery -ServiceName $ServiceName | Out-Null
-    return Get-EAIServiceDefinition -ServiceName $ServiceName
+    Set-ESIServiceRecovery -ServiceName $ServiceName | Out-Null
+    return Get-ESIServiceDefinition -ServiceName $ServiceName
 }
 
-function Set-EAIServiceRecovery {
+function Set-ESIServiceRecovery {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -191,7 +191,7 @@ function Set-EAIServiceRecovery {
     return $true
 }
 
-function Start-EAIService {
+function Start-ESIService {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -217,7 +217,7 @@ function Start-EAIService {
     throw ('Timed out starting service {0}.' -f $ServiceName)
 }
 
-function Stop-EAIService {
+function Stop-ESIService {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -251,7 +251,7 @@ function Stop-EAIService {
     throw ('Timed out stopping service {0}.' -f $ServiceName)
 }
 
-function Remove-EAIService {
+function Remove-ESIService {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -259,11 +259,11 @@ function Remove-EAIService {
         [string]$ServiceName
     )
 
-    if (-not (Test-EAIServiceExists -ServiceName $ServiceName)) {
+    if (-not (Test-ESIServiceExists -ServiceName $ServiceName)) {
         return $false
     }
 
-    Stop-EAIService -ServiceName $ServiceName -TimeoutSeconds 60 | Out-Null
+    Stop-ESIService -ServiceName $ServiceName -TimeoutSeconds 60 | Out-Null
     & sc.exe delete $ServiceName | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw ('Failed to delete service {0}.' -f $ServiceName)
@@ -272,7 +272,16 @@ function Remove-EAIService {
     return $true
 }
 
-function Repair-EAIServices {
+function Remove-ESIPreviousManagerService {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$ServiceName)
+
+    if ($ServiceName -eq 'EnterpriseSI-Manager') {
+        $null = Remove-ESIService -ServiceName 'EnterpriseSI-Runtime'
+    }
+}
+
+function Repair-ESIServices {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -306,14 +315,14 @@ function Repair-EAIServices {
     $ollamaExpectedPath = ('"{0}" serve' -f $ollamaPath)
     $liteExpectedPath = ('"{0}" -m litellm.proxy --config "{1}" --host 127.0.0.1 --port 4000' -f $pythonPath, (Join-Path -Path $ProgramDataRoot -ChildPath 'Config\litellm.config.yaml'))
 
-    $ollama = Get-EAIServiceDefinition -ServiceName $OllamaServiceName
+    $ollama = Get-ESIServiceDefinition -ServiceName $OllamaServiceName
     if ($null -eq $ollama -or $ollama.PathName -ne $ollamaExpectedPath) {
-        New-EAIOllamaService -ServiceName $OllamaServiceName -ExecutablePath $ollamaPath -ServiceAccountName $ServiceAccountName -Password $Password | Out-Null
+        New-ESIOllamaService -ServiceName $OllamaServiceName -ExecutablePath $ollamaPath -ServiceAccountName $ServiceAccountName -Password $Password | Out-Null
     }
 
-    $lite = Get-EAIServiceDefinition -ServiceName $LiteLLMServiceName
+    $lite = Get-ESIServiceDefinition -ServiceName $LiteLLMServiceName
     if ($null -eq $lite -or $lite.PathName -ne $liteExpectedPath) {
-        New-EAILiteLLMService -ServiceName $LiteLLMServiceName -PythonPath $pythonPath -ProgramDataRoot $ProgramDataRoot -ServiceAccountName $ServiceAccountName -Password $Password | Out-Null
+        New-ESILiteLLMService -ServiceName $LiteLLMServiceName -PythonPath $pythonPath -ProgramDataRoot $ProgramDataRoot -ServiceAccountName $ServiceAccountName -Password $Password | Out-Null
     }
 
     Set-Service -Name $OllamaServiceName -StartupType Automatic -ErrorAction SilentlyContinue
@@ -321,4 +330,4 @@ function Repair-EAIServices {
     return $true
 }
 
-Export-ModuleMember -Function New-EAIOllamaService, New-EAILiteLLMService, New-EAIRuntimeService, Set-EAIServiceRecovery, Start-EAIService, Stop-EAIService, Remove-EAIService, Test-EAIServiceExists, Test-EAIServiceRunning, Repair-EAIServices
+Export-ModuleMember -Function New-ESIOllamaService, New-ESILiteLLMService, New-ESIRuntimeService, Set-ESIServiceRecovery, Start-ESIService, Stop-ESIService, Remove-ESIService, Remove-ESIPreviousManagerService, Test-ESIServiceExists, Test-ESIServiceRunning, Repair-ESIServices

@@ -1,18 +1,18 @@
-# Enterprise AI engineering roadmap and evaluation
+# EnterpriseSI engineering roadmap and evaluation
 
 **Status:** Proposed · Pilot owners and numeric targets are open decisions.
 
-> Establish a centrally managed, self-hosted Enterprise AI platform that provides secure, reusable LLM capabilities across the software engineering lifecycle, enabling intelligent engineering assistance, organizational knowledge retrieval, automated quality analysis, and controlled engineering workflow automation.
+> Establish a centrally managed, self-hosted EnterpriseSI platform that provides secure, reusable LLM capabilities across the software engineering lifecycle, enabling intelligent engineering assistance, organizational knowledge retrieval, automated quality analysis, and controlled engineering workflow automation.
 
 Use the [use-case catalog](use-case-catalog.md) as the backlog intake and the [target architecture](architecture.md) to identify shared dependencies. The phases below describe proposed outcomes and evidence for proceeding.
 
 ## Delivery phases
 
-Phase 1 targets WSLC for the managed workstation pilot. Use the WSL2 developer lab for early prompt and model experiments. Validate the managed package separately, including offline installation, runtime supervision, and local access controls.
+Phase 1 targets WSLC for the managed workstation pilot. Use that environment for prompt and model experiments. Validate offline installation, runtime supervision, and local access controls.
 
 | Phase | Deliverables | Evidence to proceed |
 | --- | --- | --- |
-| 1. Foundational inference | Configure the authenticated LiteLLM API, model selection, key management, an interactive client, usage metrics, and a versioned prompt library. Pilot coding assistance, unit tests, requirements analysis, and supplied build diagnostics. | Run an authenticated chat and verify missing credentials are rejected and approved model routing works in the managed WSLC deployment. Compare response latency, adoption, task completion, and rubric scores with pilot targets. |
+| 1. Foundational inference | Configure the authenticated API gateway, model selection, key management, an interactive client, usage metrics, and a versioned prompt library. Pilot coding assistance, unit tests, requirements analysis, and supplied build diagnostics. | Run an authenticated chat and verify missing credentials are rejected and approved model routing works in the managed WSLC deployment. Compare response latency, adoption, task completion, and rubric scores with pilot targets. |
 | 2. Context-aware engineering | Add ingestion, embeddings, and permission-aware retrieval for approved repositories, documentation, requirements, and standards. Pilot knowledge Q&A, code review, and documentation drafting. | Measure retrieval accuracy on a reference query set, answer grounding against cited excerpts, time saved, and reviewer usefulness. Confirm that cross-team access is denied and that removed source access no longer retrieves content. |
 | 3. Engineering tool integration | Add scoped GitLab, Jira, and CI connectors. Pilot read-only diagnosis and reporting first. Introduce constrained writes after verifying the approval and audit path. | Verify that read-only credentials cannot mutate source systems and reports link to the correct records. Measure build troubleshooting time, review effort, and workflow cycle time. Before enabling a write, verify authorization, explicit approval, audit records, and safe handling of retries. |
 | 4. Controlled agentic engineering | Pilot narrowly scoped coding, testing, documentation, and defect-resolution agents in isolated development environments. Validate outputs before proposing changes for human review. | Measure validated task completion, automated test results, defects, and human intervention. Exercise permission boundaries, approval denial, and failed validation. Verify that consequential changes require human approval. |

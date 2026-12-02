@@ -81,20 +81,20 @@ Describe 'Firewall - Module' {
         { Import-Module $script:ModulePath -Force } | Should -Not -Throw
     }
 
-    It 'New-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name New-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'New-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name New-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Test-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Test-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Test-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Test-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Repair-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Repair-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Repair-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Repair-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Remove-EAIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Remove-EAIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Remove-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Remove-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 }
 

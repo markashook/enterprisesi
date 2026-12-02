@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/Microsoft/go-winio"
-	"github.com/markashook/enterpriseai/runtime-broker/internal/broker"
-	"github.com/markashook/enterpriseai/runtime-broker/internal/config"
+	"github.com/markashook/enterprisesi/runtime-broker/internal/broker"
+	"github.com/markashook/enterprisesi/runtime-broker/internal/config"
 	"golang.org/x/sys/windows/svc"
 )
 
@@ -45,10 +45,10 @@ func main() {
 	}
 
 	if runtime.GOOS != "windows" {
-		log.Fatal("EnterpriseSI-Runtime is only supported on Windows")
+		log.Fatal(config.ManagerServiceName + " is only supported on Windows")
 	}
 
-	err = svc.Run("EnterpriseSI-Runtime", &windowsService{config: cfg})
+	err = svc.Run(config.ManagerServiceName, &windowsService{config: cfg})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -167,5 +167,5 @@ func (s *windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 }
 
 func (s *windowsService) String() string {
-	return fmt.Sprintf("EnterpriseSI-Runtime distro=%s", s.config.DistroName)
+	return fmt.Sprintf("%s distro=%s", config.ManagerServiceName, s.config.DistroName)
 }

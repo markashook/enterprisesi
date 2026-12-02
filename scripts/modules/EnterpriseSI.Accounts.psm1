@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
-$script:EAIServiceLogonRight = 'SeServiceLogonRight'
-$script:EAIInteractiveDenyRights = @('SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight')
+$script:ESIServiceLogonRight = 'SeServiceLogonRight'
+$script:ESIInteractiveDenyRights = @('SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight')
 
-function ConvertTo-EAIPlainText {
+function ConvertTo-ESIPlainText {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -23,7 +23,7 @@ function ConvertTo-EAIPlainText {
     }
 }
 
-function Get-EAILocalUserObject {
+function Get-ESILocalUserObject {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -45,7 +45,7 @@ function Get-EAILocalUserObject {
     }
 }
 
-function Get-EAIAccountSid {
+function Get-ESIAccountSid {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -57,7 +57,7 @@ function Get-EAIAccountSid {
     return $account.Translate([System.Security.Principal.SecurityIdentifier]).Value
 }
 
-function Set-EAILsaRight {
+function Set-ESILsaRight {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -74,7 +74,7 @@ function Set-EAILsaRight {
         New-Item -Path $workingDirectory -ItemType Directory -Force | Out-Null
     }
 
-    $sid = Get-EAIAccountSid -AccountName $AccountName
+    $sid = Get-ESIAccountSid -AccountName $AccountName
     $cfgPath = Join-Path -Path $workingDirectory -ChildPath ('{0}.inf' -f $Right)
     $dbPath = Join-Path -Path $workingDirectory -ChildPath ('{0}.sdb' -f $Right)
 
@@ -116,7 +116,7 @@ function Set-EAILsaRight {
     }
 }
 
-function Test-EAIServiceAccountExists {
+function Test-ESIServiceAccountExists {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -124,10 +124,10 @@ function Test-EAIServiceAccountExists {
         [string]$AccountName = 'svc_EnterpriseSI'
     )
 
-    return ($null -ne (Get-EAILocalUserObject -AccountName $AccountName))
+    return ($null -ne (Get-ESILocalUserObject -AccountName $AccountName))
 }
 
-function New-EAIServiceAccount {
+function New-ESIServiceAccount {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -143,8 +143,8 @@ function New-EAIServiceAccount {
         [string]$Description = 'EnterpriseSI local runtime service account'
     )
 
-    if (Test-EAIServiceAccountExists -AccountName $AccountName) {
-        return Get-EAILocalUserObject -AccountName $AccountName
+    if (Test-ESIServiceAccountExists -AccountName $AccountName) {
+        return Get-ESILocalUserObject -AccountName $AccountName
     }
 
     if ($null -eq $Password) {
@@ -155,7 +155,7 @@ function New-EAIServiceAccount {
         $user = New-LocalUser -Name $AccountName -Password $Password -FullName $AccountName -Description $Description -PasswordNeverExpires -UserMayNotChangePassword -AccountNeverExpires
     }
     else {
-        $plainText = ConvertTo-EAIPlainText -SecureString $Password
+        $plainText = ConvertTo-ESIPlainText -SecureString $Password
         $computer = [ADSI]('WinNT://{0},computer' -f $env:COMPUTERNAME)
         $user = $computer.Create('user', $AccountName)
         $user.SetPassword($plainText)
@@ -166,12 +166,12 @@ function New-EAIServiceAccount {
         $user.SetInfo()
     }
 
-    Grant-EAIServiceAccountLsaRight -AccountName $AccountName
-    Deny-EAIServiceAccountInteractiveLogon -AccountName $AccountName
-    return Get-EAILocalUserObject -AccountName $AccountName
+    Grant-ESIServiceAccountLsaRight -AccountName $AccountName
+    Deny-ESIServiceAccountInteractiveLogon -AccountName $AccountName
+    return Get-ESILocalUserObject -AccountName $AccountName
 }
 
-function Repair-EAIServiceAccount {
+function Repair-ESIServiceAccount {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -183,8 +183,8 @@ function Repair-EAIServiceAccount {
         [System.Security.SecureString]$Password
     )
 
-    if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {
-        return New-EAIServiceAccount -AccountName $AccountName -Password $Password
+    if (-not (Test-ESIServiceAccountExists -AccountName $AccountName)) {
+        return New-ESIServiceAccount -AccountName $AccountName -Password $Password
     }
 
     if (Get-Command -Name Set-LocalUser -ErrorAction SilentlyContinue) {
@@ -192,12 +192,12 @@ function Repair-EAIServiceAccount {
         Enable-LocalUser -Name $AccountName -ErrorAction SilentlyContinue
     }
 
-    Grant-EAIServiceAccountLsaRight -AccountName $AccountName
-    Deny-EAIServiceAccountInteractiveLogon -AccountName $AccountName
-    return Get-EAILocalUserObject -AccountName $AccountName
+    Grant-ESIServiceAccountLsaRight -AccountName $AccountName
+    Deny-ESIServiceAccountInteractiveLogon -AccountName $AccountName
+    return Get-ESILocalUserObject -AccountName $AccountName
 }
 
-function Grant-EAIServiceAccountLsaRight {
+function Grant-ESIServiceAccountLsaRight {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -205,14 +205,14 @@ function Grant-EAIServiceAccountLsaRight {
         [string]$AccountName = 'svc_EnterpriseSI'
     )
 
-    if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {
+    if (-not (Test-ESIServiceAccountExists -AccountName $AccountName)) {
         throw ('Service account not found: {0}' -f $AccountName)
     }
 
-    Set-EAILsaRight -AccountName $AccountName -Right $script:EAIServiceLogonRight
+    Set-ESILsaRight -AccountName $AccountName -Right $script:ESIServiceLogonRight
 }
 
-function Deny-EAIServiceAccountInteractiveLogon {
+function Deny-ESIServiceAccountInteractiveLogon {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -220,9 +220,9 @@ function Deny-EAIServiceAccountInteractiveLogon {
         [string]$AccountName = 'svc_EnterpriseSI'
     )
 
-    foreach ($right in $script:EAIInteractiveDenyRights) {
+    foreach ($right in $script:ESIInteractiveDenyRights) {
         try {
-            Set-EAILsaRight -AccountName $AccountName -Right $right
+            Set-ESILsaRight -AccountName $AccountName -Right $right
         }
         catch {
             Write-Warning ('Unable to assign {0} to {1}: {2}' -f $right, $AccountName, $_.Exception.Message)
@@ -230,7 +230,7 @@ function Deny-EAIServiceAccountInteractiveLogon {
     }
 }
 
-function Disable-EAIServiceAccount {
+function Disable-ESIServiceAccount {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -238,7 +238,7 @@ function Disable-EAIServiceAccount {
         [string]$AccountName = 'svc_EnterpriseSI'
     )
 
-    if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {
+    if (-not (Test-ESIServiceAccountExists -AccountName $AccountName)) {
         return $false
     }
 
@@ -246,7 +246,7 @@ function Disable-EAIServiceAccount {
         Disable-LocalUser -Name $AccountName -ErrorAction Stop
     }
     else {
-        $user = Get-EAILocalUserObject -AccountName $AccountName
+        $user = Get-ESILocalUserObject -AccountName $AccountName
         $flags = [int]$user.UserFlags.Value
         $user.Put('UserFlags', ($flags -bor 0x0002))
         $user.SetInfo()
@@ -255,20 +255,28 @@ function Disable-EAIServiceAccount {
     return $true
 }
 
-function Ensure-EAIRuntimeAuthorizedGroup {
+function Ensure-ESIRuntimeAuthorizedGroup {
     [CmdletBinding()]
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$GroupName = 'EnterpriseSI-Runtime-Users'
+        [string]$GroupName = 'EnterpriseSI-Manager-Users'
     )
 
     if (Get-Command -Name Get-LocalGroup -ErrorAction SilentlyContinue) {
         $group = Get-LocalGroup -Name $GroupName -ErrorAction SilentlyContinue
         if ($null -eq $group) {
-            New-LocalGroup -Name $GroupName -Description 'EnterpriseSI runtime control users' -ErrorAction Stop | Out-Null
+            $previousGroup = if ($GroupName -eq 'EnterpriseSI-Manager-Users') {
+                Get-LocalGroup -Name 'EnterpriseSI-Runtime-Users' -ErrorAction SilentlyContinue
+            }
+            if ($null -ne $previousGroup) {
+                Rename-LocalGroup -Name $previousGroup.Name -NewName $GroupName -ErrorAction Stop
+            } else {
+                New-LocalGroup -Name $GroupName -Description 'EnterpriseSI Manager control users' -ErrorAction Stop | Out-Null
+            }
+            return Get-LocalGroup -Name $GroupName -ErrorAction Stop
         }
-        return Get-LocalGroup -Name $GroupName -ErrorAction Stop
+        return $group
     }
 
     $computer = [ADSI]('WinNT://{0},computer' -f $env:COMPUTERNAME)
@@ -285,7 +293,7 @@ function Ensure-EAIRuntimeAuthorizedGroup {
     }
 }
 
-function Test-EAIServiceAccountIsNonAdmin {
+function Test-ESIServiceAccountIsNonAdmin {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -293,7 +301,7 @@ function Test-EAIServiceAccountIsNonAdmin {
         [string]$AccountName = 'svc_EnterpriseSI'
     )
 
-    if (-not (Test-EAIServiceAccountExists -AccountName $AccountName)) {
+    if (-not (Test-ESIServiceAccountExists -AccountName $AccountName)) {
         return $false
     }
 
@@ -309,4 +317,4 @@ function Test-EAIServiceAccountIsNonAdmin {
     return ($names -notcontains $AccountName)
 }
 
-Export-ModuleMember -Function New-EAIServiceAccount, Repair-EAIServiceAccount, Grant-EAIServiceAccountLsaRight, Deny-EAIServiceAccountInteractiveLogon, Disable-EAIServiceAccount, Ensure-EAIRuntimeAuthorizedGroup, Test-EAIServiceAccountExists, Test-EAIServiceAccountIsNonAdmin
+Export-ModuleMember -Function New-ESIServiceAccount, Repair-ESIServiceAccount, Grant-ESIServiceAccountLsaRight, Deny-ESIServiceAccountInteractiveLogon, Disable-ESIServiceAccount, Ensure-ESIRuntimeAuthorizedGroup, Test-ESIServiceAccountExists, Test-ESIServiceAccountIsNonAdmin

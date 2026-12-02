@@ -9,6 +9,5 @@
   "OllamaEndpoint": "http://0.0.0.0:11434",
   "LiteLLMEndpoint": "http://0.0.0.0:4000",
   "RuntimeModelPullsEnabled": true,
-  "ApprovedModelRegistryUrl": "",
   "RequireLiteLLMApiKey": false
 }
