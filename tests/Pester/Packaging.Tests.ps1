@@ -124,12 +124,24 @@ Describe 'Packaging - Release verification' {
     It 'writes only verified vendor artifacts and hashes to the release ZIP' {
         Set-Content -LiteralPath (Join-Path $vendorRoot 'do-not-stage.txt') -Value 'unexpected file'
         $output = Join-Path $fixture 'dist'
-        & $script:BuildPackage -RepoRoot $fixture -OutputDir $output -Version '1.0.0' -Release
+        $tempDirectory = New-Item -ItemType Directory -Path (Join-Path $fixture 'temp')
+        $originalTemp = $env:TEMP
+        try {
+            $env:TEMP = Join-Path $tempDirectory.FullName '..'
+            & $script:BuildPackage -RepoRoot $fixture -OutputDir $output -Version '1.0.0' -Release
+        }
+        finally {
+            $env:TEMP = $originalTemp
+        }
         $LASTEXITCODE | Should -Be 0
         $zipPath = Join-Path $output 'EnterpriseSI-LocalRuntimeGateway-1.0.0-win-x64.zip'
         $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
         try {
             @($zip.Entries | Where-Object { $_.FullName -match '^vendor/' }).Count | Should -Be 5
+            foreach ($dependency in $lock.Dependencies.PSObject.Properties.Value) {
+                $entryPath = "$($dependency.VendorPath)/$($dependency.ArtifactFilename)" -replace '\\', '/'
+                $zip.GetEntry($entryPath) | Should -Not -BeNullOrEmpty
+            }
             $zip.GetEntry('config/litellm.shared.yaml') | Should -Not -BeNullOrEmpty
             @($zip.Entries | Where-Object { $_.FullName -match '^deployments/' }).Count | Should -Be 0
             $manifestEntry = $zip.GetEntry('manifest/hashes.sha256')
