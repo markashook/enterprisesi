@@ -119,10 +119,9 @@ checks commit sign-offs.
 
 ### AI agents as commit authors
 
-AI agents such as Copilot may be listed as commit authors. When crediting an
-agent in [CONTRIBUTORS.md](CONTRIBUTORS.md), use the type `AI agent` and fill in
-**Directed by** with the name and GitHub handle of the human who requested the
-work. The `AGENT_GITHUB_IDS` list in the `dco` job of
+AI agents such as Copilot may be listed as commit authors. Credit the agent by
+name in [CONTRIBUTORS.md](CONTRIBUTORS.md) and identify the human requester in
+the pull request description. The `AGENT_GITHUB_IDS` list in the `dco` job of
 [ci.yml](.github/workflows/ci.yml) identifies recognized agents by account ID in
 their GitHub `ID+USERNAME@users.noreply.github.com` commit addresses. A username
 change on the same account still matches. A new agent account or a different
@@ -157,5 +156,5 @@ contribution under that license.
 
 ## Credit
 
-Contributors are listed in [CONTRIBUTORS.md](CONTRIBUTORS.md). Add yourself in
-your pull request when you make your first contribution.
+Add your name and a public email address or GitHub profile link to
+[CONTRIBUTORS.md](CONTRIBUTORS.md) in your first pull request.

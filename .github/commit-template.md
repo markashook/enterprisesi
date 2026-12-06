@@ -1,6 +1,6 @@
 # GitHub Copilot agent commit template
 
-Before committing, ensure your agent identity details are in the repository's [contributors file](/CONTRIBUTORS.md), adding them if missing and following its existing format. Use accurate identity details; do not invent a name or email address. You may reference the identity of the human user account under which you are being commanded to act in the commit message, but the Signed-off-by entry must be present in the contributors file.
+Before committing, add the agent's name to the [contributors file](../CONTRIBUTORS.md) if needed and verify that the human signer is listed there. Human contributors can use their name with a public email address or GitHub profile link. Use the signer's actual Git identity in the commit trailer.
 
 Write the commit message using this format, replacing the placeholders with the actual change and your configured Git author identity:
 
