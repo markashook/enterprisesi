@@ -4,88 +4,129 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/markashook/enterprisesi/runtime-broker/internal/config"
 )
 
 type Supervisor struct {
-	cfg config.Config
+	cfg          config.Config
+	active       atomic.Pointer[modelRuntime]
+	startupError atomic.Pointer[string]
+}
+
+type modelRuntime struct {
+	device  string
+	image   config.Image
+	enabled bool
 }
 
 type Status struct {
-	Network        bool   `json:"network"`
-	Ollama         bool   `json:"ollama_running"`
-	LiteLLM        bool   `json:"litellm_running"`
-	Distro         bool   `json:"distro_running"`
-	OllamaReady    bool   `json:"ollama_ready"`
-	LiteLLMReady   bool   `json:"litellm_ready"`
-	OllamaDetails  string `json:"ollama_details,omitempty"`
-	LiteLLMDetails string `json:"litellm_details,omitempty"`
-	Timestamp      string `json:"timestamp"`
+	MistralRSDevice      string `json:"mistralrs_device,omitempty"`
+	ConfigurationApplied bool   `json:"configuration_applied"`
+	ConfigurationError   string `json:"configuration_error,omitempty"`
+	Network              bool   `json:"network"`
+	MistralRS            bool   `json:"mistralrs_running"`
+	MistralRSEnabled     bool   `json:"mistralrs_enabled"`
+	LiteLLM              bool   `json:"litellm_running"`
+	Distro               bool   `json:"distro_running"`
+	MistralRSReady       bool   `json:"mistralrs_ready"`
+	LiteLLMReady         bool   `json:"litellm_ready"`
+	MistralRSDetails     string `json:"mistralrs_details,omitempty"`
+	LiteLLMDetails       string `json:"litellm_details,omitempty"`
+	Timestamp            string `json:"timestamp"`
 }
 
 func New(cfg config.Config) *Supervisor {
 	return &Supervisor{cfg: cfg}
 }
 
-func (s *Supervisor) Run(ctx context.Context) error {
-	ticker := time.NewTicker(time.Duration(s.cfg.MonitorIntervalSec) * time.Second)
-	defer ticker.Stop()
-
-	if _, err := s.Start(ctx); err != nil {
-		return err
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return s.Stop(ctx)
-		case <-ticker.C:
-			if err := s.ensureContainers(ctx); err != nil {
-				return err
-			}
-		}
-	}
-}
-
 func (s *Supervisor) Status(ctx context.Context) (Status, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	status := Status{Timestamp: time.Now().UTC().Format(time.RFC3339)}
+	if startupError := s.startupError.Load(); startupError != nil {
+		status.ConfigurationError = *startupError
+	}
+	if active := s.active.Load(); active != nil {
+		status.ConfigurationApplied = true
+		status.MistralRSDevice = active.device
+		status.MistralRSEnabled = active.enabled
+	}
 	status.Network = s.success(ctx, "network", "inspect", s.cfg.NetworkName)
-	status.Ollama, status.OllamaDetails = s.containerStatus(ctx, s.cfg.OllamaContainer)
+	if status.MistralRSEnabled {
+		status.MistralRS, status.MistralRSDetails = s.containerStatus(ctx, s.cfg.MistralRSContainer)
+	} else if status.ConfigurationApplied {
+		status.MistralRSDetails = "No approved models configured"
+	}
 	status.LiteLLM, status.LiteLLMDetails = s.containerStatus(ctx, s.cfg.LiteLLMContainer)
 	status.Distro = s.successWsl(ctx)
+	status.LiteLLMReady = status.LiteLLM && s.LiteLLMReady(ctx)
+	if status.MistralRS && status.LiteLLM {
+		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		status.MistralRSReady = s.success(probeCtx, "exec", s.cfg.LiteLLMContainer,
+			"python", "-c", "import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=3).close()",
+			"http://"+s.cfg.MistralRSContainer+":1234/v1/models")
+	}
 	return status, nil
 }
 
-func (s *Supervisor) Start(ctx context.Context) (Status, error) {
+func (s *Supervisor) Start(ctx context.Context) (_ Status, err error) {
+	s.startupError.Store(nil)
+	defer func() {
+		if err != nil {
+			message := err.Error()
+			s.startupError.Store(&message)
+		}
+	}()
+	runtime, err := s.configureStartup(ctx)
+	if err != nil {
+		return Status{}, err
+	}
 	if err := s.ensureDistro(ctx); err != nil {
 		return Status{}, err
 	}
-	if err := s.ensureImages(ctx); err != nil {
+	if err := s.ensureImages(ctx, runtime); err != nil {
 		return Status{}, err
 	}
 	if err := s.ensureNetwork(ctx); err != nil {
 		return Status{}, err
 	}
-	if err := s.ensureContainers(ctx); err != nil {
+	if s.containerExists(ctx, "EnterpriseSI-Ollama") {
+		if err := s.run(ctx, "remove", "--force", "EnterpriseSI-Ollama"); err != nil {
+			return Status{}, err
+		}
+	}
+	// Replace the containers so the startup settings and mounts take effect.
+	s.active.Store(nil)
+	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.MistralRSContainer} {
+		if s.containerExists(ctx, container) {
+			if err := s.run(ctx, "remove", "--force", container); err != nil {
+				return Status{}, err
+			}
+		}
+	}
+	if err := s.ensureContainers(ctx, runtime); err != nil {
 		return Status{}, err
 	}
-	status, err := s.Status(ctx)
-	if err != nil {
-		return status, err
-	}
-	status.LiteLLMReady = s.waitForHTTP(ctx, "http://127.0.0.1:4000/v1/models", 60*time.Second)
-	status.OllamaReady = status.Ollama
-	return status, nil
+	s.active.Store(&runtime)
+	return s.Status(ctx)
 }
 
 func (s *Supervisor) Stop(ctx context.Context) error {
-	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.OllamaContainer} {
+	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.MistralRSContainer} {
+		running, _ := s.containerStatus(ctx, container)
+		if !running {
+			continue
+		}
 		if err := s.run(ctx, "stop", container); err != nil {
 			return err
 		}
@@ -97,17 +138,25 @@ func (s *Supervisor) Remove(ctx context.Context) error {
 	if err := s.Stop(ctx); err != nil {
 		return err
 	}
-	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.OllamaContainer} {
-		if err := s.run(ctx, "remove", "--force", container); err != nil {
-			return err
+	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.MistralRSContainer} {
+		if s.containerExists(ctx, container) {
+			if err := s.run(ctx, "remove", "--force", container); err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.run(ctx, "network", "remove", s.cfg.NetworkName); err != nil {
 		return err
 	}
-	for _, image := range []string{s.cfg.OllamaImage, s.cfg.LiteLLMImage} {
-		if err := s.run(ctx, "rmi", "--force", image); err != nil {
-			return err
+	images := []string{s.cfg.LiteLLMImage}
+	for _, image := range s.cfg.MistralRSImages {
+		images = append(images, image.Reference)
+	}
+	for _, image := range images {
+		if s.success(ctx, "image", "inspect", image) {
+			if err := s.run(ctx, "rmi", "--force", image); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -127,15 +176,46 @@ func (s *Supervisor) RemoveDistro(ctx context.Context) error {
 	return nil
 }
 
-func (s *Supervisor) Restart(ctx context.Context) (Status, error) {
-	if err := s.Stop(ctx); err != nil {
-		return Status{}, err
+func (s *Supervisor) configureStartup(ctx context.Context) (modelRuntime, error) {
+	device, image, err := s.readModelDevice()
+	if err != nil {
+		return modelRuntime{}, err
 	}
-	return s.Start(ctx)
+	cmd := exec.CommandContext(ctx, `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
+		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", s.cfg.StartupScriptPath,
+		"-ProgramDataRoot", s.cfg.RuntimeRoot, "-MistralRSContainerName", s.cfg.MistralRSContainer,
+		"-Device", device, "-OutputDirectory", s.cfg.GeneratedConfigDirectory)
+	output, err := cmd.Output()
+	if err != nil {
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			return modelRuntime{}, fmt.Errorf("render startup configuration: %w: %s", err, strings.TrimSpace(string(exitErr.Stderr)))
+		}
+		return modelRuntime{}, fmt.Errorf("render startup configuration: %w", err)
+	}
+	switch result := strings.TrimSpace(string(output)); result {
+	case "enabled", "disabled":
+		return modelRuntime{device: device, image: image, enabled: result == "enabled"}, nil
+	default:
+		return modelRuntime{}, fmt.Errorf("unexpected startup configuration result %q", result)
+	}
 }
 
-func RestartContainers(ctx context.Context, cfg config.Config) (Status, error) {
-	return New(cfg).Restart(ctx)
+func (s *Supervisor) readModelDevice() (string, config.Image, error) {
+	var settings struct {
+		Device string `json:"device"`
+	}
+	data, err := os.ReadFile(s.cfg.MistralRSDevicePath)
+	if err != nil {
+		return "", config.Image{}, fmt.Errorf("read startup device configuration: %w", err)
+	}
+	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), &settings); err != nil {
+		return "", config.Image{}, fmt.Errorf("parse startup device configuration: %w", err)
+	}
+	image, ok := s.cfg.MistralRSImages[settings.Device]
+	if !ok {
+		return "", config.Image{}, fmt.Errorf("invalid startup device %q; use cpu, cuda-ada, or cuda-blackwell", settings.Device)
+	}
+	return settings.Device, image, nil
 }
 
 func (s *Supervisor) ensureDistro(ctx context.Context) error {
@@ -153,9 +233,11 @@ func (s *Supervisor) ensureDistro(ctx context.Context) error {
 	return cmd.Run()
 }
 
-func (s *Supervisor) ensureImages(ctx context.Context) error {
-	if err := s.run(ctx, "image", "load", "--input", s.cfg.OllamaImageTar); err != nil {
-		return err
+func (s *Supervisor) ensureImages(ctx context.Context, runtime modelRuntime) error {
+	if runtime.enabled {
+		if err := s.run(ctx, "image", "load", "--input", runtime.image.Tar); err != nil {
+			return err
+		}
 	}
 	return s.run(ctx, "image", "load", "--input", s.cfg.LiteLLMImageTar)
 }
@@ -167,52 +249,51 @@ func (s *Supervisor) ensureNetwork(ctx context.Context) error {
 	return s.run(ctx, "network", "create", "--internal", s.cfg.NetworkName)
 }
 
-func (s *Supervisor) ensureContainers(ctx context.Context) error {
-	for _, container := range []string{s.cfg.OllamaContainer, s.cfg.LiteLLMContainer} {
-		running, details := s.containerStatus(ctx, container)
+func (s *Supervisor) ensureContainers(ctx context.Context, runtime modelRuntime) error {
+	for _, container := range []string{s.cfg.MistralRSContainer, s.cfg.LiteLLMContainer} {
+		if container == s.cfg.MistralRSContainer && !runtime.enabled {
+			continue
+		}
+		running, _ := s.containerStatus(ctx, container)
 		if running {
-			if err := s.run(ctx, "stop", container); err != nil {
+			continue
+		}
+		if s.containerExists(ctx, container) {
+			if err := s.run(ctx, "start", container); err != nil {
 				return err
 			}
+			continue
 		}
-		if details != "" {
-			if err := s.run(ctx, "remove", "--force", container); err != nil {
-				return err
-			}
-		}
-		image := s.cfg.OllamaImage
-		if container == s.cfg.LiteLLMContainer {
-			image = s.cfg.LiteLLMImage
-		}
-		args := []string{"run", "--detach", "--pull", "never", "--name", container, "--network", s.cfg.NetworkName}
-		if container == s.cfg.LiteLLMContainer {
-			args = append(args, "--publish", "127.0.0.1:4000:4000")
-			args = append(args,
-				"--volume", s.cfg.LiteLLMConfigPath+":/app/config.yaml:ro",
-				"--env", "LITELLM_MASTER_KEY="+s.liteLLMMasterKey(),
-				"--env", "OLLAMA_ENDPOINT=http://"+s.cfg.OllamaContainer+":11434",
-			)
-		} else {
-			args = append(args,
-				"--volume", s.cfg.OllamaModelsPath+":/root/.ollama",
-				"--env", "OLLAMA_HOST=0.0.0.0:11434",
-				"--env", "OLLAMA_MODELS=/root/.ollama",
-			)
-		}
-		args = append(args, "--restart", "always")
-		args = append(args, image)
-		if container == s.cfg.LiteLLMContainer {
-			args = append(args,
-				"--config", "/app/config.yaml",
-				"--host", "0.0.0.0",
-				"--port", "4000",
-			)
-		}
-		if err := s.run(ctx, args...); err != nil {
+		if err := s.run(ctx, s.containerRunArgs(container, runtime)...); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (s *Supervisor) containerRunArgs(container string, runtime modelRuntime) []string {
+	args := []string{
+		"run", "--detach", "--pull", "never", "--name", container,
+		"--network", s.cfg.NetworkName, "--restart", "always",
+	}
+	if container == s.cfg.LiteLLMContainer {
+		return append(args,
+			"--publish", "127.0.0.1:4000:4000",
+			"--volume", s.cfg.LiteLLMConfigPath+":/app/config.yaml:ro",
+			"--env", "LITELLM_MASTER_KEY="+s.liteLLMMasterKey(),
+			s.cfg.LiteLLMImage, "--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000",
+		)
+	}
+	if runtime.device != "cpu" {
+		args = append(args, "--gpus", "all")
+	}
+	return append(args,
+		"--network-alias", s.cfg.MistralRSContainer,
+		"--volume", s.cfg.MistralRSModelsPath+":/models:ro",
+		"--volume", s.cfg.MistralRSConfigPath+":/mistralrs.toml:ro",
+		"--env", "HF_HUB_OFFLINE=1",
+		runtime.image.Reference, "from-config", "-f", "/mistralrs.toml",
+	)
 }
 
 func (s *Supervisor) liteLLMMasterKey() string {
@@ -223,8 +304,12 @@ func (s *Supervisor) liteLLMMasterKey() string {
 	return strings.TrimSpace(string(data))
 }
 
+func (s *Supervisor) containerExists(ctx context.Context, name string) bool {
+	return s.success(ctx, "inspect", "--type", "container", name)
+}
+
 func (s *Supervisor) containerStatus(ctx context.Context, name string) (bool, string) {
-	commandArgs := []string{"inspect", name}
+	commandArgs := []string{"inspect", "--type", "container", name}
 	if s.cfg.WSLCSession != "" {
 		commandArgs = append([]string{"--session", s.cfg.WSLCSession}, commandArgs...)
 	}
@@ -232,13 +317,16 @@ func (s *Supervisor) containerStatus(ctx context.Context, name string) (bool, st
 	output, err := cmd.CombinedOutput()
 	details := strings.TrimSpace(string(output))
 	if err != nil {
-		return false, details
+		return false, "Container inspect failed"
 	}
 	lower := strings.ToLower(details)
 	running := strings.Contains(lower, `"status": "running"`) ||
 		strings.Contains(lower, `"status":"running"`) ||
 		strings.Contains(lower, "running")
-	return running, details
+	if running {
+		return true, "Running"
+	}
+	return false, "Container is not running"
 }
 
 func (s *Supervisor) ContainerLogs(ctx context.Context, name string, lines int) (string, error) {
@@ -304,30 +392,9 @@ func (s *Supervisor) StreamContainerLogs(ctx context.Context, name string, onLin
 	return cmd.Wait()
 }
 
-func (s *Supervisor) waitForHTTP(ctx context.Context, url string, timeout time.Duration) bool {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return false
-		}
-		response, err := http.DefaultClient.Do(request)
-		if err == nil {
-			response.Body.Close()
-			if response.StatusCode < 500 {
-				return true
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return false
-		case <-time.After(time.Second):
-		}
-	}
-	return false
-}
-
 func (s *Supervisor) LiteLLMReady(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:4000/v1/models", nil)
 	if err != nil {
 		return false
@@ -337,8 +404,7 @@ func (s *Supervisor) LiteLLMReady(ctx context.Context) bool {
 		return false
 	}
 	defer response.Body.Close()
-	return response.StatusCode == http.StatusOK ||
-		response.StatusCode == http.StatusUnauthorized ||
+	return response.StatusCode == http.StatusUnauthorized ||
 		response.StatusCode == http.StatusForbidden
 }
 
@@ -364,7 +430,11 @@ func (s *Supervisor) run(ctx context.Context, args ...string) error {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("wslc %v failed: %w: %s", commandArgs, err, stderr.String())
+		details := stderr.String()
+		if key := s.liteLLMMasterKey(); key != "" {
+			details = strings.ReplaceAll(details, key, "[redacted]")
+		}
+		return fmt.Errorf("wslc %s failed: %w: %s", args[0], err, details)
 	}
 	return nil
 }

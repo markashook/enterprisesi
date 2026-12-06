@@ -29,7 +29,7 @@ Describe 'Config - Valid fixture' {
         $config.InstallRoot | Should -Not -BeNullOrEmpty
         $config.ProgramDataRoot | Should -Not -BeNullOrEmpty
         $config.ServiceAccountName | Should -Not -BeNullOrEmpty
-        $config.OllamaServiceName | Should -Not -BeNullOrEmpty
+        $config.MistralRSContainerName | Should -Not -BeNullOrEmpty
         $config.LiteLLMServiceName | Should -Not -BeNullOrEmpty
     }
 
@@ -38,9 +38,9 @@ Describe 'Config - Valid fixture' {
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
     }
 
-    It 'Valid config OllamaEndpoint is on the runtime network' {
+    It 'Valid config MistralRSEndpoint is on the runtime network' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.OllamaEndpoint | Should -Be 'http://EnterpriseSI-Ollama:11434'
+        $config.MistralRSEndpoint | Should -Be 'http://EnterpriseSI-MistralRS:1234'
     }
 
     It 'Valid config RuntimeModelPullsEnabled defaults to false' {
@@ -74,9 +74,9 @@ Describe 'Config - Invalid fixture' {
         $config.LiteLLMEndpoint | Should -Not -Match '^http://127\.'
     }
 
-    It 'Invalid config has non-loopback OllamaEndpoint' {
+    It 'Invalid config has non-loopback MistralRSEndpoint' {
         $config = Get-Content $InvalidFixture -Raw | ConvertFrom-Json
-        $config.OllamaEndpoint | Should -Not -Match '^http://127\.'
+        $config.MistralRSEndpoint | Should -Not -Match '^http://127\.'
     }
 
     It 'Invalid config has empty InstallRoot' {

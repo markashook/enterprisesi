@@ -20,10 +20,10 @@
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-Ollama",
-      "name": "ollama",
-      "versionInfo": "PLACEHOLDER",
-      "downloadLocation": "https://github.com/ollama/ollama",
+      "SPDXID": "SPDXRef-Package-MistralRS",
+      "name": "mistral.rs CPU image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "copyrightText": "NOASSERTION"
@@ -45,6 +45,24 @@
       "licenseConcluded": "PSF-2.0",
       "licenseDeclared": "PSF-2.0",
       "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-MistralRSCudaAda",
+      "name": "mistral.rs CUDA Ada image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-MistralRSCudaBlackwell",
+      "name": "mistral.rs CUDA Blackwell image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION"
     }
   ],
   "relationships": [
@@ -56,7 +74,7 @@
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-Ollama"
+      "relatedSpdxElement": "SPDXRef-Package-MistralRS"
     },
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
@@ -67,6 +85,16 @@
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-Package-Python"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-MistralRSCudaAda"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-MistralRSCudaBlackwell"
     }
   ]
 }

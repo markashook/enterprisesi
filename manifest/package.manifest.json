@@ -3,7 +3,7 @@
   "PackageShortName": "EnterpriseSI",
   "PackageVersion": "1.0.0",
   "Architecture": "win-x64",
-  "Description": "Workstation-local language model runtime (Ollama) and OpenAI-compatible gateway (LiteLLM) for enterprise developer workstations.",
+  "Description": "Workstation-local language model runtime (mistral.rs) and OpenAI-compatible gateway (LiteLLM) for enterprise developer workstations.",
   "Publisher": "EnterpriseSI",
   "InstallRoot": "C:\\Program Files\\EnterpriseSI",
   "ProgramDataRoot": "C:\\ProgramData\\EnterpriseSI",
@@ -13,7 +13,9 @@
   "Components": [
     { "Name": "WSLInstaller", "SourceDir": "vendor\\wsl", "InstallDir": "vendor\\wsl" },
     { "Name": "UbuntuRootFS", "SourceDir": "vendor\\wsl", "InstallDir": "vendor\\wsl" },
-    { "Name": "OllamaImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
+    { "Name": "MistralRSImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
+    { "Name": "MistralRSCudaAdaImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
+    { "Name": "MistralRSCudaBlackwellImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
     { "Name": "LiteLLMImage", "SourceDir": "vendor\\wslc", "InstallDir": "vendor\\wslc" },
     { "Name": "RuntimeBroker", "SourceDir": "vendor\\service-wrapper", "InstallDir": "service-wrapper", "Service": "EnterpriseSI-Manager" }
   ]

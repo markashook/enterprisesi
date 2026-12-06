@@ -17,11 +17,25 @@
       "ArtifactFilename": "ubuntu-enterprisesi-rootfs.tar",
       "VendorPath": "vendor/wsl"
     },
-    "OllamaImage": {
-      "Version": "digest-pinned",
+    "MistralRSImage": {
+      "Version": "0.9.5",
       "Sha256": "",
-      "ImageReference": "docker.io/ollama/ollama:latest",
-      "ArtifactFilename": "ollama.tar",
+      "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cpu-0.9.5",
+      "ArtifactFilename": "mistralrs.tar",
+      "VendorPath": "vendor/wslc"
+    },
+    "MistralRSCudaAdaImage": {
+      "Version": "0.9.5",
+      "Sha256": "",
+      "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cuda128-sm89-0.9.5",
+      "ArtifactFilename": "mistralrs-cuda-ada.tar",
+      "VendorPath": "vendor/wslc"
+    },
+    "MistralRSCudaBlackwellImage": {
+      "Version": "0.9.5",
+      "Sha256": "",
+      "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cuda128-sm120-0.9.5",
+      "ArtifactFilename": "mistralrs-cuda-blackwell.tar",
       "VendorPath": "vendor/wslc"
     },
     "LiteLLMImage": {

@@ -41,9 +41,11 @@ Describe 'Packaging - Simplified WSLC build' {
         $lock = Get-Content (Join-Path $script:RepoRoot 'manifest\dependencies.lock.json') -Raw | ConvertFrom-Json
         $lock.Dependencies.WSL.ArtifactFilename | Should -Be 'wsl.2.9.3.0.x64.msi'
         $lock.Dependencies.UbuntuRootFS.ArtifactFilename | Should -Be 'ubuntu-enterprisesi-rootfs.tar'
-        $lock.Dependencies.OllamaImage.ArtifactFilename | Should -Be 'ollama.tar'
+        $lock.Dependencies.MistralRSImage.ArtifactFilename | Should -Be 'mistralrs.tar'
+        $lock.Dependencies.MistralRSCudaAdaImage.ArtifactFilename | Should -Be 'mistralrs-cuda-ada.tar'
+        $lock.Dependencies.MistralRSCudaBlackwellImage.ArtifactFilename | Should -Be 'mistralrs-cuda-blackwell.tar'
         $lock.Dependencies.LiteLLMImage.ArtifactFilename | Should -Be 'litellm.tar'
-        $lock.Dependencies.PSObject.Properties.Name | Should -Not -Contain 'Ollama'
+        $lock.Dependencies.PSObject.Properties.Name | Should -Not -Contain 'MistralRS'
         $lock.Dependencies.PSObject.Properties.Name | Should -Not -Contain 'Python'
         $lock.Dependencies.PSObject.Properties.Name | Should -Not -Contain 'LiteLLM'
         $lock.Dependencies.PSObject.Properties.Name | Should -Not -Contain 'NSSM'
@@ -81,9 +83,13 @@ Describe 'Packaging - Release verification' {
         $lockPath = Join-Path $manifestRoot 'dependencies.lock.json'
         $lock = Get-Content (Join-Path $script:RepoRoot 'manifest\dependencies.lock.json') -Raw | ConvertFrom-Json
         $config = Get-Content (Join-Path $script:RepoRoot 'config\enterprisesi.package.json') -Raw | ConvertFrom-Json
-        $lock.Dependencies.OllamaImage.ImageReference = "ollama:v1@sha256:$('1' * 64)"
+        $lock.Dependencies.MistralRSImage.ImageReference = "mistralrs:v1@sha256:$('1' * 64)"
         $lock.Dependencies.LiteLLMImage.ImageReference = "litellm:v1@sha256:$('2' * 64)"
-        $config.OllamaImageReference = $lock.Dependencies.OllamaImage.ImageReference
+        $config.MistralRSImageReference = $lock.Dependencies.MistralRSImage.ImageReference
+        $lock.Dependencies.MistralRSCudaAdaImage.ImageReference = "mistralrs:cuda-ada@sha256:$('3' * 64)"
+        $config.MistralRSCudaAdaImageReference = $lock.Dependencies.MistralRSCudaAdaImage.ImageReference
+        $lock.Dependencies.MistralRSCudaBlackwellImage.ImageReference = "mistralrs:cuda-blackwell@sha256:$('4' * 64)"
+        $config.MistralRSCudaBlackwellImageReference = $lock.Dependencies.MistralRSCudaBlackwellImage.ImageReference
         $config.LiteLLMImageReference = $lock.Dependencies.LiteLLMImage.ImageReference
         $config | ConvertTo-Json | Set-Content -LiteralPath $configPath
         foreach ($dependency in $lock.Dependencies.PSObject.Properties.Value) {
@@ -107,18 +113,18 @@ Describe 'Packaging - Release verification' {
     }
 
     It 'rejects a mutable image tag' {
-        $lock.Dependencies.OllamaImage.ImageReference = 'ollama:latest'
+        $lock.Dependencies.MistralRSImage.ImageReference = 'mistralrs:latest'
         $lock | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $lockPath
         $result = & $verifier @verifyArgs -MetadataOnly 2>&1
         $LASTEXITCODE | Should -Be 5
-        "$result" | Should -Match 'OllamaImage must use the same immutable image digest'
+        "$result" | Should -Match 'MistralRSImage must use the same immutable image digest'
     }
 
     It 'rejects altered artifact bytes even when the file exists' {
-        Set-Content -LiteralPath (Join-Path $fixture $config.OllamaImageTarRelativePath) -Value 'unexpected bytes'
+        Set-Content -LiteralPath (Join-Path $fixture $config.MistralRSImageTarRelativePath) -Value 'unexpected bytes'
         $result = & $verifier @verifyArgs 2>&1
         $LASTEXITCODE | Should -Be 5
-        "$result" | Should -Match 'SHA256 mismatch for OllamaImage'
+        "$result" | Should -Match 'SHA256 mismatch for MistralRSImage'
     }
 
     It 'writes only verified vendor artifacts and hashes to the release ZIP' {
@@ -137,7 +143,7 @@ Describe 'Packaging - Release verification' {
         $zipPath = Join-Path $output 'EnterpriseSI-LocalRuntimeGateway-1.0.0-win-x64.zip'
         $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
         try {
-            @($zip.Entries | Where-Object { $_.FullName -match '^vendor/' }).Count | Should -Be 5
+            @($zip.Entries | Where-Object { $_.FullName -match '^vendor/' }).Count | Should -Be 7
             foreach ($dependency in $lock.Dependencies.PSObject.Properties.Value) {
                 $entryPath = "$($dependency.VendorPath)/$($dependency.ArtifactFilename)" -replace '\\', '/'
                 $zip.GetEntry($entryPath) | Should -Not -BeNullOrEmpty
@@ -149,7 +155,7 @@ Describe 'Packaging - Release verification' {
             $reader = [IO.StreamReader]::new($manifestEntry.Open())
             try {
                 $manifest = $reader.ReadToEnd()
-                ([regex]::Matches($manifest, '(?m)^[a-f0-9]{64}  \S+')).Count | Should -Be 5
+        ([regex]::Matches($manifest, '(?m)^[a-f0-9]{64}  \S+')).Count | Should -Be 7
             }
             finally { $reader.Dispose() }
         }

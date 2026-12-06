@@ -1,29 +1,48 @@
 # Enterprise Silicon Intern
 
-EnterpriseSI runs language models locally on Windows workstations. Developers can connect an editor or chat client to ask questions about code, draft tests, or explain build errors.
+EnterpriseSI helps teams operating in a managed Microsoft Windows environment deploy inference infrastructure locally on users' workstations. The target users of these capabilities are technical management and engineering staff that regularly interact with complex systems whose productivity can be increased through the use of language model inferrence to include use of chat clients or other agent applications to ask questions about computer code and/or design specifications; draft requirement text and/or test plans; assist in troubleshooting activities; or other use cases (refer to the [use case catalog](./docs/engineering/use-case-catalog.md) for targeted applications).
 
-## Choose a deployment
+## Getting Started
 
-| Goal | Start here |
-| --- | --- |
-| Deploy to managed workstations | Use the [managed WSLC package](docs/admin/README.md). Microsoft Configuration Manager (MECM) distributes the offline package. |
-| Connect a client to an existing installation | Use the [client setup guide](docs/user/README.md). You need the gateway URL, an API key, and an available model name. |
+| Persona | Goal | Start here |
+| --- | --- | --- |
+| Administrator | Deploy to managed workstations | Use the [managed package](docs/admin/README.md) manually or thorugh Microsoft Configuration Manager (MECM) for offline distribution. |
+| User | Connect a client/agent to an existing installation | Use the [client setup guide](docs/user/README.md). You need the gateway URL, an API key, and an available model name. |
 
 ## How it works
 
-1. A client sends your request to the **API gateway** at http://127.0.0.1:4000/v1 on your workstation. The gateway checks your API key and chooses the model you requested.
-2. The **model runtime** runs the model and sends its response back through the gateway. The runtime stays inside the container network.
-3. In the managed package, **EnterpriseSI-Manager** is the Windows service that supervises the containers. It uses **WSLC**, the container runtime supplied with the Windows Subsystem for Linux.
-
-The managed package is in development. Use a managed WSLC installation to validate offline packaging, Windows permissions, and the management service.
+1. An Administrator installs the baseline package and at least one set of model weights.
+  * NOTE: A User may command installation using tooling like Microsoft Endpoint Configuration Manager, but the installation scripts require Administrator rights.
+2. An Administrator configures and applies security policies of their choosing.
+3. The installed **EnterpriseSI-Manager** service starts/stops/monitors the other components, ensuring they are operational and conform to the configured policies.
+   * NOTE: The manager service manages the lifecycle of the other components within the container runtime supplied with the Windows Subsystem for Linux (WSLC).
+4. A User browses to the **API gateway** user interface with a web browser from the local workstation, commands it to generate a local API key, and saces the key for later use. 
+   * NOTE: This key secures communication between its bearer (the user) and the API gateway endpoint. 
+5. A User with an active API key connects a chat (or other agent) application to the OpenAI-compatible endpoint of the **API gateway** from the local workstation.
+   * NOTE: The endpoint is not available to remote sytems and all connections enforce separation between API keys to prevent context spillage between users sharing the system.
+6. The **API gateway** securely routes session data between the **model runtime** and user applications, monitoring for--and reporting--policy violations according to Administrator-controlled policies.
+   * NOTE: The **model runtime** is not directly available to users, as its endpoint can only be accessed from within an on-workstation, fully-isolated, container network.
 
 ## Repository guide
 
 | Location | Contents |
 | --- | --- |
-| [Managed scripts](scripts/) and [runtime broker](runtime-broker/) | Windows installation, repair, and container management |
-| [Shared and managed configuration](config/) | Gateway settings, approved models, and managed package policy |
-| [Packaging workflow](docs/ci/release-process.md) | How to build and verify the offline package |
-| [Engineering program](docs/engineering/use-case-catalog.md) | Use cases, [target architecture](docs/engineering/architecture.md), and [roadmap](docs/engineering/roadmap.md) |
-
-See the [security policy](SECURITY.md) for the managed deployment's trust boundaries.
+| [Github information](.github/) | Text templates to simplify repository management |
+| [CI/CD workflows](.github/workflows/) | GitHub Actions workflows for continuous integration and delivery |
+| [Shared and managed configuration](config/) | Baseline gateway settings, approved models, and managed package policies |
+| [Documentation](docs/) | General documentation for the project, including architecture, use cases, and roadmap |
+| [Administrator Guide](docs/administrator/) | Instructions and best practices for administrators managing the system |
+| [Continuous Integration](docs/ci/) | Instructions for building and verifying the offline packages |
+| [System Engineering](docs/engineering/) | Describes the target [system architecture](/docs/engineering/architecture.md), [use cases](docs/engineering/use-case-catalog.md), and [development roadmap](docs/engineering/roadmap.md) |
+| [User guide](docs/user/) | Instructions and best practices for users interacting with the system |
+| [Third-party components](manifest/) | Information about third-party components used in the project |
+| [Packaging](packaging/) | Scripts for building offline packages targeted for deployment with Microsoft Endpoint Configuration Manager |
+| [Runtime Broker](runtime-broker/) | Source code for the EnterpriseSI-Manager component |
+| [Managed scripts](scripts/) | Windows installation, repair, removal scripts for use by Microsoft Endpoint Configuration Manager |
+| [Tests](tests/) | Test cases and scripts for validating the components and build system |
+| [Agents](AGENTS.md) | Information for agents used to contribute to the project |
+| [Contributing](CONTRIBUTING.md) | Guidelines for contributing to the project |
+| [Contributors](CONTRIBUTORS.md) | List of individuals who have contributed to the project |
+| [License](LICENSE) | Information about the project's licensing terms |
+| [Readme](README.md) | This overview of the project and its structure |
+| [Security policy](SECURITY.md) | Information about the managed deployment's trust boundaries and security practices |

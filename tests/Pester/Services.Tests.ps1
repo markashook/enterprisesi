@@ -24,14 +24,6 @@ Describe 'Services - Module' {
         { Import-Module $script:ModulePath -Force } | Should -Not -Throw
     }
 
-    It 'New-ESIOllamaService function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name New-ESIOllamaService -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
-    }
-
-    It 'New-ESILiteLLMService function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name New-ESILiteLLMService -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
-    }
-
     It 'New-ESIRuntimeService function exists' -Skip:(!(Test-Path $script:ModulePath)) {
         Get-Command -Name New-ESIRuntimeService -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
@@ -60,16 +52,13 @@ Describe 'Services - Module' {
         Get-Command -Name Test-ESIServiceRunning -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Repair-ESIServices function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Repair-ESIServices -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
-    }
 }
 
 Describe 'Services - Config values' {
-    It 'Config OllamaServiceName is EnterpriseSI-Ollama' {
+    It 'Config MistralRSContainerName is EnterpriseSI-MistralRS' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
-        $config.OllamaServiceName | Should -Be 'EnterpriseSI-Ollama'
+        $config.MistralRSContainerName | Should -Be 'EnterpriseSI-MistralRS'
     }
 
     It 'Config LiteLLMServiceName is EnterpriseSI-LiteLLM' {

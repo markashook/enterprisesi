@@ -73,5 +73,5 @@ Verify:
 | Install | `C:\ProgramData\EnterpriseSI\Logs\Install\install.log` |
 | Repair | `C:\ProgramData\EnterpriseSI\Logs\Repair\repair.log` |
 | Uninstall | `C:\ProgramData\EnterpriseSI\Logs\Uninstall\uninstall.log` |
-| API gateway logs | `C:\ProgramData\EnterpriseSI\Logs\LiteLLM\` |
-| Model runtime logs | `C:\ProgramData\EnterpriseSI\Logs\Ollama\` |
+| API gateway logs | Application event log, source `EnterpriseSI-Manager` |
+| Model runtime logs | Application event log, source `EnterpriseSI-Manager` |

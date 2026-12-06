@@ -34,11 +34,13 @@ to submit it under the MIT License, as described by the DCO:
 > involved.
 
 The full text is published at <https://developercertificate.org/>.
+The DCO records the signer's certification of their right to contribute. Any
+contractual indemnity would require a separate agreement.
 
 ## Signing off commits
 
-Every commit in a pull request must contain a sign-off line that matches the
-commit author's name and email address exactly:
+Every non-merge commit in a pull request needs a human DCO sign-off. If you are
+the human author, use the name and email address in the commit's author metadata:
 
 ```text
 Signed-off-by: Your Name <you@example.com>
@@ -59,7 +61,8 @@ git config user.email "you@example.com"
 
 ### Fixing a missing sign-off
 
-If the DCO check fails, amend the affected commits and force-push your branch:
+If the DCO check fails, you can amend the affected commits and force-push your
+branch:
 
 ```powershell
 # Latest commit only
@@ -76,24 +79,62 @@ Only force-push branches that belong to you.
 
 The `DCO sign-off` job in
 [.github/workflows/ci.yml](.github/workflows/ci.yml) checks every non-merge
-commit in a pull request. A pull request cannot pass CI until each commit meets
-one of these rules:
+commit in a pull request using its author metadata and message trailers.
 
-- **Human-authored commits** contain a `Signed-off-by` line that matches the
+- **Human-authored commits** shall contain a `Signed-off-by` line that matches the
   commit author's name and email.
-- **AI agent-authored commits** contain a `Signed-off-by` line from a human.
-  Agents cannot certify the DCO, so a human who directs or reviews the work signs
-  off on their behalf. The agent's own sign-off does not count.
+- **Agent-authored commits** shall contain a `Signed-off-by` line that matches its
+  identity and the human responsible for its contributions shall certify them and 
+  be listed in the [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
-Commits that lack a valid sign-off must be amended as described above.
+## AI-assisted contributions
 
-### AI agents as authors
+AI agents are welcome for code, tests, and documentation. A human must review
+the changes before submission, verify them with the applicable checks, and take
+responsibility for the contribution and its licensing.
 
-AI agents such as Copilot may be listed as commit authors and in
-[CONTRIBUTORS.md](CONTRIBUTORS.md) with the type `AI agent`. The agent's author
-email is listed in `AGENT_EMAILS` in the `dco` job of
-[ci.yml](.github/workflows/ci.yml). When you add an agent, add its author email
-there too, or its commits will be checked as human-authored.
+- Include the model when known in the pull request description.
+- In the pull request description, name the agent, briefly describe what it
+  did, and give the name and GitHub handle of the human who asked it to do the
+  work. If different people directed different parts, say who directed each
+  part. Include this disclosure even if the requester is also the author,
+  submitter, or DCO signer.
+
+### Example pull request disclosure
+
+```text
+AI assistance: GitHub Copilot drafted the documentation changes.
+Requested by: Jane Contributor (@jane-contributor)
+```
+
+### Example commit message trailers
+
+```text
+Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>
+Signed-off-by: Jane Contributor <jane@example.com>
+```
+
+Maintainers check these disclosures during pull request review. The DCO job
+checks commit sign-offs.
+
+### AI agents as commit authors
+
+AI agents such as Copilot may be listed as commit authors. When crediting an
+agent in [CONTRIBUTORS.md](CONTRIBUTORS.md), use the type `AI agent` and fill in
+**Directed by** with the name and GitHub handle of the human who requested the
+work. The `AGENT_GITHUB_IDS` list in the `dco` job of
+[ci.yml](.github/workflows/ci.yml) identifies recognized agents by account ID in
+their GitHub `ID+USERNAME@users.noreply.github.com` commit addresses. A username
+change on the same account still matches. A new agent account or a different
+commit address format requires updating the CI configuration. See
+[GitHub's email address reference](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference#your-noreply-email-address).
+
+GitHub Copilot cloud agent can credit the requester as a co-author when it is
+the commit author. Include the human requester's identity in the PR disclosure
+and have a human certify the reviewed commits. When GitHub asks for workflow
+approval, a maintainer with write access reviews the changes and selects
+**Approve and run workflows**. See [Copilot commit attribution](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/manage-and-track-agents#trace-commits-to-session-logs)
+and [workflow approval](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/troubleshoot-cloud-agent#my-github-actions-workflows-are-not-running-when-copilot-pushes).
 
 ## Licensing of contributions
 
@@ -107,6 +148,8 @@ contribution under that license.
 - Keep changes focused and avoid unrelated edits.
 - Run the checks in [AGENTS.md](AGENTS.md#verification) that apply to your change.
 - Update the documentation that describes the behavior you changed.
+- Include the [AI assistance disclosure](#ai-assisted-contributions) if an AI
+  agent contributed to the changes.
 - Do not commit secrets, credentials, `.env` files, runtime data, or vendored
   binaries. See [.gitignore](.gitignore).
 - Report security vulnerabilities privately as described in

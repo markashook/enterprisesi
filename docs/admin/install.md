@@ -20,6 +20,8 @@ The installer stages the bundled Ubuntu rootfs, WSLC image tars, and management 
 
 When upgrading, use the new package configuration. Install or repair replaces the previous default management service. It renames the previous default access group if the new group is absent, preserving its membership. If both groups already exist, review which users should have access to the new group. The WSL distro and offline models stay in place.
 
+For an Ollama upgrade, retain the prior package and configuration for rollback. Stop model-store updates while staging verified SafeTensors checkpoints in new folders under the existing `Models` directory. Keep existing files and verify the new folders before enabling the corresponding aliases. The manager replaces the previous default Ollama container when applying the new configuration. To roll back, uninstall the new runtime with default retention and use the prior package and its model configuration.
+
 ```powershell
 .\scripts\Test-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 ```

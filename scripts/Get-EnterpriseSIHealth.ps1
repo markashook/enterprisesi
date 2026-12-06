@@ -232,12 +232,12 @@ function Read-ESIConfigFile {
         WslDistroName                   = 'EnterpriseSI'
         WSLCNetworkName                 = 'EnterpriseSI'
         RuntimeAuthorizedGroup          = 'EnterpriseSI-Manager-Users'
-        OllamaServiceName               = 'EnterpriseSI-Ollama'
+        MistralRSContainerName          = 'EnterpriseSI-MistralRS'
         LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
         FirewallRulePrefix              = 'EnterpriseSI-'
         RequireLiteLLMApiKey            = $true
-        OllamaEndpoint                  = 'http://EnterpriseSI-Ollama:11434'
+        MistralRSEndpoint               = 'http://EnterpriseSI-MistralRS:1234'
         LiteLLMEndpoint                 = 'http://127.0.0.1:4000'
         RuntimeModelPullsEnabled        = $false
     }
@@ -248,14 +248,17 @@ function Read-ESIConfigFile {
         }
     }
 
-    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'OllamaServiceName', 'LiteLLMServiceName', 'OllamaEndpoint', 'LiteLLMEndpoint'
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'MistralRSContainerName', 'LiteLLMServiceName', 'MistralRSEndpoint', 'LiteLLMEndpoint'
     foreach ($requiredProperty in $requiredProperties) {
         if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
             throw ('Configuration property is required: {0}' -f $requiredProperty)
         }
     }
 
-    [void][Uri]$configObject.OllamaEndpoint
+    if ($configObject.MistralRSContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
+        $configObject.MistralRSEndpoint -ne "http://$($configObject.MistralRSContainerName):1234") {
+        throw 'MistralRSEndpoint must use the internal WSLC container address on port 1234.'
+    }
     [void][Uri]$configObject.LiteLLMEndpoint
 
     if (-not $SkipRuntimeChecks -and $configObject.RuntimeModelPullsEnabled -ne $false) {
@@ -613,7 +616,6 @@ function Set-ESIAcls {
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Models'); Args = @('/grant:r', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Logs'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'LiteLLM'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
-        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Ollama'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'State'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Validation'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) }
     )
@@ -681,21 +683,6 @@ function Get-ESINssmPath {
     }
 
     return $null
-}
-
-function Get-ESIOllamaExecutablePath {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [pscustomobject]$Config
-    )
-
-    $matches = Get-ChildItem -Path (Join-Path -Path $Config.InstallRoot -ChildPath 'ollama') -Filter 'ollama.exe' -Recurse -File -ErrorAction SilentlyContinue
-    if ($matches) {
-        return ($matches | Select-Object -First 1).FullName
-    }
-
-    throw 'Unable to locate ollama.exe in install root.'
 }
 
 function Get-ESIPythonExecutablePath {
@@ -937,7 +924,7 @@ function Write-ESIRegistryState {
         InstallRoot         = $Config.InstallRoot
         ProgramDataRoot     = $Config.ProgramDataRoot
         ServiceAccountName  = $Config.ServiceAccountName
-        OllamaServiceName   = $Config.OllamaServiceName
+        MistralRSContainerName = $Config.MistralRSContainerName
         LiteLLMServiceName  = $Config.LiteLLMServiceName
         ConfigPath          = $ConfigPath
         InstalledOnUtc      = (Get-Date).ToUniversalTime().ToString('o')
@@ -1004,98 +991,6 @@ function Invoke-ESIHttpProbe {
     }
 }
 
-function Invoke-ESIValidationSuite {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [pscustomobject]$Config,
-
-        [Parameter()]
-        [switch]$PersistReport
-    )
-
-    $results = New-Object System.Collections.Generic.List[object]
-    $version = Get-ESIPackageVersion
-    $secretPath = Get-ESILiteLLMSecretPath -Config $Config
-
-    $results.Add([pscustomobject]@{ Name = 'InstallRoot'; Status = if (Test-Path -LiteralPath $Config.InstallRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.InstallRoot })
-    $results.Add([pscustomobject]@{ Name = 'ProgramDataRoot'; Status = if (Test-Path -LiteralPath $Config.ProgramDataRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.ProgramDataRoot })
-    $results.Add([pscustomobject]@{ Name = 'OllamaServiceExists'; Status = if (Test-ESIServiceExists -Name $Config.OllamaServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.OllamaServiceName })
-    $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceExists'; Status = if (Test-ESIServiceExists -Name $Config.LiteLLMServiceName) { 'PASS' } else { 'FAIL' }; Details = $Config.LiteLLMServiceName })
-
-    if (Test-ESIServiceExists -Name $Config.OllamaServiceName) {
-        $results.Add([pscustomobject]@{ Name = 'OllamaServiceRunning'; Status = if ((Get-Service -Name $Config.OllamaServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.OllamaServiceName).Status.ToString()) })
-    }
-    if (Test-ESIServiceExists -Name $Config.LiteLLMServiceName) {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMServiceRunning'; Status = if ((Get-Service -Name $Config.LiteLLMServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.LiteLLMServiceName).Status.ToString()) })
-    }
-
-    $registryOk = $false
-    if (Test-Path -LiteralPath $Config.RegistryKey) {
-        try {
-            $registryVersion = (Get-ItemProperty -Path $Config.RegistryKey -Name PackageVersion -ErrorAction Stop).PackageVersion
-            $registryOk = ($registryVersion -eq $version)
-        }
-        catch {
-            $registryOk = $false
-        }
-    }
-    $results.Add([pscustomobject]@{ Name = 'RegistryState'; Status = if ($registryOk) { 'PASS' } else { 'FAIL' }; Details = $Config.RegistryKey })
-
-    $unauthenticated = Invoke-ESIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
-    if ($Config.RequireLiteLLMApiKey) {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMUnauthenticatedReject'; Status = if ($unauthenticated.StatusCode -eq 401) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $unauthenticated.StatusCode) })
-    }
-    else {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMUnauthenticatedReject'; Status = 'SKIP'; Details = 'API key requirement disabled in configuration.' })
-    }
-
-    if (Test-Path -LiteralPath $secretPath) {
-        $apiKey = (Get-Content -Path $secretPath -Raw).Trim()
-        $authenticated = Invoke-ESIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models') -Headers @{ Authorization = 'Bearer ' + $apiKey }
-        $authStatus = if ($authenticated.StatusCode -in @(200, 201)) { 'PASS' } else { 'FAIL' }
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = $authStatus; Details = ('HTTP {0}' -f $authenticated.StatusCode) })
-    }
-    elseif ($Config.RequireLiteLLMApiKey) {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = 'FAIL'; Details = 'LiteLLM API key secret is missing.' })
-    }
-    else {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = 'SKIP'; Details = 'No API key configured.' })
-    }
-
-    $ollama = Invoke-ESIHttpProbe -Uri ($Config.OllamaEndpoint.TrimEnd('/') + '/api/tags')
-    $results.Add([pscustomobject]@{ Name = 'OllamaEndpointReachable'; Status = if ($ollama.StatusCode -in @(200, 404)) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $ollama.StatusCode) })
-
-    if ($Config.RuntimeModelPullsEnabled -ne $false) {
-        $results.Add([pscustomobject]@{ Name = 'RuntimePullPolicy'; Status = 'FAIL'; Details = 'Runtime model pulls are unsupported. Deliver approved models offline.' })
-    }
-    else {
-        $results.Add([pscustomobject]@{ Name = 'RuntimePullPolicy'; Status = 'PASS'; Details = 'Runtime model pull policy is valid.' })
-    }
-
-    if ($PersistReport) {
-        $reportPath = Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Validation\latest-validation.json'
-        Ensure-ESIDirectory -Path (Split-Path -Path $reportPath -Parent)
-        $results | ConvertTo-Json -Depth 6 | Set-Content -Path $reportPath -Encoding UTF8
-    }
-
-    return $results
-}
-
-function Get-ESIValidationExitCode {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory = $true)]
-        [object[]]$Results
-    )
-
-    if ($Results | Where-Object { $_.Status -eq 'FAIL' }) {
-        return $script:ExitCodes.ValidationFailed
-    }
-
-    return $script:ExitCodes.Success
-}
-
 Import-ESIModules -Name @(
     'EnterpriseSI.Logging',
     'EnterpriseSI.Config',
@@ -1128,20 +1023,11 @@ try {
         Details = if ($runtimeService) { $runtimeService.Status.ToString() } else { 'Missing' }
     })
 
-    $runtimeExecutable = Join-Path -Path $config.InstallRoot -ChildPath 'service-wrapper\EnterpriseSI-Manager.exe'
-    $runtimeStatus = $null
-    if (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf) {
-        try {
-            $runtimeStatus = & $runtimeExecutable -config (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Config\runtime-broker.json') -request status 2>&1
-        }
-        catch {
-            $runtimeStatus = $_.Exception.Message
-        }
-    }
+    $runtime = Get-ESIManagedRuntimeCheck -Config $config
     $checks.Add([pscustomobject]@{
-        Name    = 'WSLCRuntimeStatus'
-        Status  = if ($LASTEXITCODE -eq 0) { 'Healthy' } else { 'Degraded' }
-        Details = ($runtimeStatus -join "`n").Trim()
+        Name    = $runtime.Name
+        Status  = if ($runtime.Status -eq 'PASS') { 'Healthy' } else { 'Degraded' }
+        Details = $runtime.Details
     })
 
     $litePing = Invoke-ESIHttpProbe -Uri ($config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')

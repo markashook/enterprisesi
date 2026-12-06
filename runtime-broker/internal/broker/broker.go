@@ -61,7 +61,9 @@ func (b *Broker) Run(ctx context.Context) error {
 	}()
 
 	go func() {
+		b.mu.Lock()
 		status, err := b.supervisor.Start(ctx)
+		b.mu.Unlock()
 		if err != nil {
 			log.Printf("runtime startup failed: %v", err)
 			if eventLogErr == nil {
@@ -71,12 +73,14 @@ func (b *Broker) Run(ctx context.Context) error {
 		}
 		log.Printf("runtime startup completed: %+v", status)
 		if eventLogErr == nil {
-			ollamaLogs, ollamaLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.OllamaContainer, 100)
 			liteLLMLogs, liteLLMLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.LiteLLMContainer, 100)
-			if ollamaLogErr == nil {
-				_ = eventLog.Info(1005, "Ollama container logs:\n"+ollamaLogs)
-			} else {
-				_ = eventLog.Error(1007, ollamaLogErr.Error())
+			if status.MistralRSEnabled {
+				mistralrsLogs, mistralrsLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.MistralRSContainer, 100)
+				if mistralrsLogErr == nil {
+					_ = eventLog.Info(1005, "mistral.rs container logs:\n"+mistralrsLogs)
+				} else {
+					_ = eventLog.Error(1007, mistralrsLogErr.Error())
+				}
 			}
 			if liteLLMLogErr == nil {
 				_ = eventLog.Info(1006, "LiteLLM container logs:\n"+liteLLMLogs)
@@ -84,27 +88,26 @@ func (b *Broker) Run(ctx context.Context) error {
 				_ = eventLog.Error(1008, liteLLMLogErr.Error())
 			}
 		}
-		if eventLogErr == nil && status.OllamaReady && status.LiteLLMReady {
+		if eventLogErr == nil && (!status.MistralRSEnabled || status.MistralRSReady) && status.LiteLLMReady {
 			_ = eventLog.Info(1003, "Runtime startup completed")
 		} else if eventLogErr == nil {
 			_ = eventLog.Warning(1004,
-				fmt.Sprintf("Runtime readiness: network=%t distro=%t ollamaRunning=%t ollamaReady=%t litellmRunning=%t litellmReady=%t\nOllama: %s\nLiteLLM: %s",
-					status.Network, status.Distro, status.Ollama, status.OllamaReady, status.LiteLLM, status.LiteLLMReady,
-					status.OllamaDetails, status.LiteLLMDetails))
+				fmt.Sprintf("Runtime readiness: network=%t distro=%t mistralrsRunning=%t mistralrsReady=%t litellmRunning=%t litellmReady=%t\nMistralRS: %s\nLiteLLM: %s",
+					status.Network, status.Distro, status.MistralRS, status.MistralRSReady, status.LiteLLM, status.LiteLLMReady,
+					status.MistralRSDetails, status.LiteLLMDetails))
 		}
-	}()
-
-	go func() {
-		_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.OllamaContainer, func(line string) {
-			if eventLogErr == nil {
-				if len(line) > 10000 {
-					line = line[:10000]
-				}
-				_ = eventLog.Info(1020, "Ollama: "+line)
-			}
-		})
-	}()
-	go func() {
+		if status.MistralRSEnabled {
+			go func() {
+				_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.MistralRSContainer, func(line string) {
+					if eventLogErr == nil {
+						if len(line) > 10000 {
+							line = line[:10000]
+						}
+						_ = eventLog.Info(1020, "mistral.rs: "+line)
+					}
+				})
+			}()
+		}
 		_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.LiteLLMContainer, func(line string) {
 			if eventLogErr == nil {
 				if len(line) > 10000 {
@@ -118,7 +121,8 @@ func (b *Broker) Run(ctx context.Context) error {
 	go func() {
 		ticker := time.NewTicker(time.Duration(b.cfg.MonitorIntervalSec) * time.Second)
 		defer ticker.Stop()
-		lastOllama := false
+		lastMistralRS := false
+		lastMistralRSReady := false
 		lastLiteLLM := false
 		lastLiteLLMReady := false
 		for {
@@ -130,10 +134,10 @@ func (b *Broker) Run(ctx context.Context) error {
 				if err != nil {
 					continue
 				}
-				if status.Ollama != lastOllama {
-					lastOllama = status.Ollama
+				if status.MistralRS != lastMistralRS {
+					lastMistralRS = status.MistralRS
 					if eventLogErr == nil {
-						_ = eventLog.Info(1009, fmt.Sprintf("Ollama container running=%t", status.Ollama))
+						_ = eventLog.Info(1009, fmt.Sprintf("MistralRS container running=%t", status.MistralRS))
 					}
 				}
 				if status.LiteLLM != lastLiteLLM {
@@ -142,11 +146,16 @@ func (b *Broker) Run(ctx context.Context) error {
 						_ = eventLog.Info(1010, fmt.Sprintf("LiteLLM container running=%t", status.LiteLLM))
 					}
 				}
-				liteLLMReady := b.supervisor.LiteLLMReady(ctx)
-				if liteLLMReady != lastLiteLLMReady {
-					lastLiteLLMReady = liteLLMReady
+				if status.MistralRSReady != lastMistralRSReady {
+					lastMistralRSReady = status.MistralRSReady
 					if eventLogErr == nil {
-						_ = eventLog.Info(1011, fmt.Sprintf("LiteLLM readiness=%t", liteLLMReady))
+						_ = eventLog.Info(1012, fmt.Sprintf("mistral.rs readiness=%t", status.MistralRSReady))
+					}
+				}
+				if status.LiteLLMReady != lastLiteLLMReady {
+					lastLiteLLMReady = status.LiteLLMReady
+					if eventLogErr == nil {
+						_ = eventLog.Info(1011, fmt.Sprintf("LiteLLM readiness=%t", status.LiteLLMReady))
 					}
 				}
 			}
@@ -184,14 +193,16 @@ func (b *Broker) serve(ctx context.Context, conn net.Conn) {
 		return
 	}
 
-	b.mu.Lock()
-	defer b.mu.Unlock()
+	if request.Action != "status" {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+	}
 
 	var status interface{}
 	switch request.Action {
 	case "status":
 		status, err = b.supervisor.Status(ctx)
-	case "start":
+	case "start", "restart":
 		status, err = b.supervisor.Start(ctx)
 	case "stop":
 		err = b.supervisor.Stop(ctx)
@@ -199,8 +210,6 @@ func (b *Broker) serve(ctx context.Context, conn net.Conn) {
 		err = b.supervisor.Remove(ctx)
 	case "remove-distro":
 		err = b.supervisor.RemoveDistro(ctx)
-	case "restart":
-		status, err = b.supervisor.Restart(ctx)
 	default:
 		err = fmt.Errorf("unknown action")
 	}

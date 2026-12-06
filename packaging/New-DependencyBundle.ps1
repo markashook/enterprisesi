@@ -124,7 +124,7 @@ foreach ($dependencyName in @($lock.Dependencies.PSObject.Properties.Name)) {
         continue
     }
 
-    if ($dependencyName -in @('OllamaImage', 'LiteLLMImage')) {
+    if ($dependencyName -in @('MistralRSImage', 'MistralRSCudaAdaImage', 'MistralRSCudaBlackwellImage', 'LiteLLMImage')) {
         if (-not $dependency.ImageReference) {
             throw "$dependencyName dependency is missing ImageReference."
         }

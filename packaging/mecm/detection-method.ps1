@@ -26,7 +26,8 @@ $ErrorActionPreference = 'Stop'
 $RegistryKey = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
 $ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
 $ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
-$OllamaServiceName = 'EnterpriseSI-Ollama'
+$LegacyOllamaServiceName = 'EnterpriseSI-Ollama'
+$MistralRSContainerName = 'EnterpriseSI-MistralRS'
 $LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
 $RuntimeServiceName = 'EnterpriseSI-Manager'
 $RuntimePipeName = 'EnterpriseSI-Manager'
@@ -71,7 +72,7 @@ try {
     }
 
     # 5. Check removed native services are absent
-    foreach ($nativeServiceName in @($OllamaServiceName, $LiteLLMServiceName)) {
+    foreach ($nativeServiceName in @($LegacyOllamaServiceName, $MistralRSContainerName, $LiteLLMServiceName)) {
         if (Get-Service -Name $nativeServiceName -ErrorAction SilentlyContinue) {
             exit 0
         }
@@ -86,6 +87,15 @@ try {
     if (-not (Test-Path $ExpectedProgramDataRoot -PathType Container)) {
         exit 0
     }
+
+    # 8. Detect the managed mistral.rs package even when inference is disabled.
+    $brokerPath = Join-Path $ExpectedProgramDataRoot 'Config\runtime-broker.json'
+    if (-not (Test-Path -LiteralPath $brokerPath -PathType Leaf)) { exit 0 }
+    $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
+    if (-not $broker.PSObject.Properties['mistralrs_device_path'] -or
+        -not $broker.PSObject.Properties['startup_script_path'] -or
+        -not (Test-Path -LiteralPath $broker.mistralrs_device_path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $broker.startup_script_path -PathType Leaf)) { exit 0 }
 
     # All checks passed - output detected value and exit 0
     Write-Output "Installed"

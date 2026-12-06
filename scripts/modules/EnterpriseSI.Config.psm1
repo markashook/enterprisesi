@@ -13,15 +13,20 @@ $script:ESIRequiredConfigFields = @(
     'WslDistroName',
     'WSLCNetworkName',
     'RuntimeAuthorizedGroup',
-    'OllamaImageReference',
+    'MistralRSImageReference',
+    'MistralRSCudaAdaImageReference',
+    'MistralRSCudaBlackwellImageReference',
     'LiteLLMImageReference',
     'WslInstallerRelativePath',
     'UbuntuRootfsRelativePath',
-    'OllamaImageTarRelativePath',
+    'MistralRSImageTarRelativePath',
+    'MistralRSCudaAdaImageTarRelativePath',
+    'MistralRSCudaBlackwellImageTarRelativePath',
     'LiteLLMImageTarRelativePath',
-    'OllamaServiceName',
+    'MistralRSContainerName',
+    'MistralRSDevice',
     'LiteLLMServiceName',
-    'OllamaEndpoint',
+    'MistralRSEndpoint',
     'LiteLLMEndpoint',
     'FirewallRulePrefix'
 )
@@ -105,6 +110,18 @@ function Test-ESIConfigValid {
         return $false
     }
 
+    if ($Config.MistralRSContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
+        $Config.MistralRSContainerName -in @($Config.LiteLLMServiceName, 'EnterpriseSI-Ollama') -or
+        $Config.MistralRSEndpoint -ne "http://$($Config.MistralRSContainerName):1234") {
+        Write-Verbose 'MistralRSEndpoint must use the internal WSLC container address on port 1234.'
+        return $false
+    }
+
+    if ($Config.MistralRSDevice -cnotin @('cpu', 'cuda-ada', 'cuda-blackwell')) {
+        Write-Verbose 'MistralRSDevice must be cpu, cuda-ada, or cuda-blackwell.'
+        return $false
+    }
+
     return $true
 }
 
@@ -149,8 +166,13 @@ function Copy-ESIManagedRuntimePayload {
 
     $files = [ordered]@{
         ([string]$Config.UbuntuRootfsRelativePath) = [string]$Config.UbuntuRootfsRelativePath
-        ([string]$Config.OllamaImageTarRelativePath) = [string]$Config.OllamaImageTarRelativePath
+        ([string]$Config.MistralRSImageTarRelativePath) = [string]$Config.MistralRSImageTarRelativePath
+        ([string]$Config.MistralRSCudaAdaImageTarRelativePath) = [string]$Config.MistralRSCudaAdaImageTarRelativePath
+        ([string]$Config.MistralRSCudaBlackwellImageTarRelativePath) = [string]$Config.MistralRSCudaBlackwellImageTarRelativePath
         ([string]$Config.LiteLLMImageTarRelativePath) = [string]$Config.LiteLLMImageTarRelativePath
+        'scripts\Initialize-EnterpriseSIRuntimeConfiguration.ps1' = 'scripts\Initialize-EnterpriseSIRuntimeConfiguration.ps1'
+        'scripts\modules\EnterpriseSI.Config.psm1' = 'scripts\modules\EnterpriseSI.Config.psm1'
+        'config\litellm.shared.yaml' = 'config\litellm.shared.yaml'
         'vendor\service-wrapper\EnterpriseSI-Manager.exe' = 'service-wrapper\EnterpriseSI-Manager.exe'
     }
     foreach ($relativePath in $files.Keys) {
@@ -168,41 +190,126 @@ function Copy-ESIManagedRuntimePayload {
     }
 }
 
-function Write-ESILiteLLMConfiguration {
+function New-ESIModelConfiguration {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][psobject]$Config,
-        [Parameter(Mandatory = $true)][string]$PackageRoot
+        [Parameter(Mandatory = $true)][string]$ApprovedModelsPath,
+        [Parameter(Mandatory = $true)][string]$GatewaySettingsPath
     )
 
-    $configRoot = Join-Path $PackageRoot 'config'
-    $settings = Get-Content -LiteralPath (Join-Path $configRoot 'litellm.shared.yaml') -Raw -ErrorAction Stop
-    $approved = Get-Content -LiteralPath (Join-Path $configRoot 'approved-models.example.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+    $settings = Get-Content -LiteralPath $GatewaySettingsPath -Raw -ErrorAction Stop
+    $approved = Get-Content -LiteralPath $ApprovedModelsPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     $models = @($approved.Models | Where-Object { $_.Enabled -ne $false })
-    $modelList = if ($models.Count -gt 0) {
-        $backendUrl = ConvertTo-Json -InputObject ([string]$Config.OllamaEndpoint) -Compress
-        $modelLines = foreach ($model in $models) {
-            $alias = ConvertTo-Json -InputObject ([string]$model.Alias) -Compress
-            $backend = ConvertTo-Json -InputObject ([string]$model.Backend) -Compress
+    $aliases = @{}
+    $directories = @{}
+    $modelsRoot = Join-Path $Config.ProgramDataRoot 'Models'
+    $toml = @('command = "serve"', '', '[server]', 'host = "0.0.0.0"', 'port = 1234', 'no_ui = true')
+    $backendUrl = ConvertTo-Json -InputObject ($Config.MistralRSEndpoint + '/v1') -Compress
+    $modelLines = foreach ($model in $models) {
+        if ($model.Alias -isnot [string] -or $model.Alias -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$' -or $aliases.ContainsKey($model.Alias)) {
+            throw 'Each enabled model needs a unique Alias containing only letters, digits, dots, underscores, or hyphens.'
+        }
+        $modelDirectory = $model.PSObject.Properties['ModelDirectory']
+        if ($null -eq $modelDirectory -or $modelDirectory.Value -isnot [string] -or
+            $modelDirectory.Value -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+)*$' -or
+            $directories.ContainsKey($modelDirectory.Value)) {
+            throw "Approved alias '$($model.Alias)' needs a unique ModelDirectory directly under Models."
+        }
+        $aliases[$model.Alias] = $true
+        $directoryName = $modelDirectory.Value
+        $directories[$directoryName] = $true
+        $checkpointPath = Join-Path $modelsRoot $directoryName
+        $checkpoint = Get-Item -LiteralPath $checkpointPath -ErrorAction SilentlyContinue
+        if (-not $checkpoint -or -not $checkpoint.PSIsContainer -or ($checkpoint.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Approved alias '$($model.Alias)' needs a local checkpoint directory at $checkpointPath."
+        }
+        $files = @(Get-ChildItem -LiteralPath $checkpointPath -File -Force -ErrorAction Stop)
+        $fileNames = @($files | ForEach-Object Name)
+        if ($fileNames -cnotcontains 'config.json' -or
+            ($fileNames -cnotcontains 'tokenizer.json' -and $fileNames -cnotcontains 'tekken.json') -or
+            -not ($files | Where-Object { $_.Extension -ceq '.safetensors' })) {
+            throw "Checkpoint $checkpointPath needs config.json, a tokenizer, and SafeTensors weights."
+        }
+        if ($files | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
+            throw "Copy the checkpoint files directly into $checkpointPath."
+        }
+        $sidecar = Join-Path $checkpointPath 'mistralrs.json'
+        $modelSettings = Get-Content -LiteralPath $sidecar -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        if ($modelSettings -isnot [pscustomobject]) {
+            throw "Expected a JSON object in $sidecar."
+        }
+
+        $modelId = '/models/' + $directoryName
+        $toml += '', '[[models]]', ('model_id = "{0}"' -f $modelId)
+        $quantization = @()
+        foreach ($setting in $modelSettings.PSObject.Properties) {
+            switch -CaseSensitive ($setting.Name) {
+                'dtype' {
+                    if ($setting.Value -cnotin @('auto', 'f16', 'bf16', 'f32')) { throw "Invalid dtype in $sidecar." }
+                    $toml += 'dtype = "{0}"' -f $setting.Value
+                }
+                'max_model_len' {
+                    if (($setting.Value -isnot [int] -and $setting.Value -isnot [long]) -or $setting.Value -lt 1) {
+                        throw "max_model_len must be a positive integer in $sidecar."
+                    }
+                    $toml += 'max_model_len = {0}' -f $setting.Value
+                }
+                'isq' {
+                    if ($setting.Value -isnot [string] -or $setting.Value -notmatch '^[a-zA-Z0-9_-]+$') {
+                        throw "Invalid isq in $sidecar."
+                    }
+                    $quantization += 'isq = "{0}"' -f $setting.Value
+                }
+                default { throw "Unsupported setting '$($setting.Name)' in $sidecar." }
+            }
+        }
+        $toml += '[models.format]', 'format = "plain"'
+        if ($quantization.Count -gt 0) {
+            $toml += '[models.quantization]'
+            $toml += $quantization
+        }
+        if ($Config.MistralRSDevice -eq 'cpu') {
+            $toml += '[models.device]', 'cpu = true'
+        }
+        $alias = ConvertTo-Json -InputObject ([string]$model.Alias) -Compress
+        $backend = ConvertTo-Json -InputObject ('openai/' + $modelId) -Compress
 @"
   - model_name: $alias
     litellm_params:
       model: $backend
       api_base: $backendUrl
+      api_key: "local"
     model_info:
       require_auth: true
 "@
-        }
+    }
+    $modelList = if ($models.Count -gt 0) {
         "model_list:" + [Environment]::NewLine + ($modelLines -join [Environment]::NewLine)
     } else {
         'model_list: []'
     }
 
-    $directory = Join-Path $Config.ProgramDataRoot 'Config'
+    [pscustomobject]@{
+        MistralRSEnabled = $models.Count -gt 0
+        LiteLLMYaml = $modelList + [Environment]::NewLine + $settings
+        MistralRSToml = [string[]]$toml
+        ApprovedModelsJson = ConvertTo-Json -InputObject @{ Models = $models } -Depth 4
+    }
+}
+
+function Write-ESIModelConfiguration {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Directory,
+        [Parameter(Mandatory = $true)][psobject]$Configuration
+    )
+
     New-Item -Path $directory -ItemType Directory -Force | Out-Null
-    $outputPath = Join-Path $directory 'litellm.config.yaml'
-    [IO.File]::WriteAllText($outputPath, $modelList + [Environment]::NewLine + $settings, [Text.UTF8Encoding]::new($false))
-    return $outputPath
+    $encoding = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $directory 'litellm.config.yaml'), $Configuration.LiteLLMYaml, $encoding)
+    [IO.File]::WriteAllLines((Join-Path $directory 'mistralrs.toml'), $Configuration.MistralRSToml, $encoding)
+    [IO.File]::WriteAllText((Join-Path $directory 'approved-models.json'), $Configuration.ApprovedModelsJson, $encoding)
 }
 
 function Write-ESIRuntimeBrokerConfig {
@@ -214,7 +321,9 @@ function Write-ESIRuntimeBrokerConfig {
 
         [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot
+        [string]$ProgramDataRoot,
+
+        [Parameter(Mandatory = $true)][string]$PackageRoot
     )
 
     $configDirectory = Join-Path -Path $ProgramDataRoot -ChildPath 'Config'
@@ -222,6 +331,28 @@ function Write-ESIRuntimeBrokerConfig {
         New-Item -Path $configDirectory -ItemType Directory -Force | Out-Null
     }
 
+    $devicePath = Join-Path $configDirectory 'mistralrs-device.json'
+    if (-not (Test-Path -LiteralPath $devicePath)) {
+        $deviceJson = ConvertTo-Json -InputObject @{ device = $Config.MistralRSDevice }
+        [IO.File]::WriteAllText($devicePath, $deviceJson, [Text.UTF8Encoding]::new($false))
+    }
+    $approvedModelsPath = Join-Path $configDirectory 'approved-models.json'
+    if (-not (Test-Path -LiteralPath $approvedModelsPath)) {
+        Copy-Item -LiteralPath (Join-Path $PackageRoot 'config\approved-models.example.json') -Destination $approvedModelsPath
+    }
+
+    $images = [ordered]@{}
+    foreach ($entry in ([ordered]@{
+        'cpu' = 'MistralRSImage'
+        'cuda-ada' = 'MistralRSCudaAdaImage'
+        'cuda-blackwell' = 'MistralRSCudaBlackwellImage'
+    }).GetEnumerator()) {
+        $images[$entry.Key] = @{
+            reference = [string]$Config.($entry.Value + 'Reference')
+            tar = Join-Path $Config.InstallRoot $Config.($entry.Value + 'TarRelativePath')
+        }
+    }
+    $generatedDirectory = Join-Path $ProgramDataRoot 'State\RuntimeConfig'
     $runtimeConfig = [ordered]@{
         distro_name = [string]$Config.WslDistroName
         runtime_root = [string]$Config.ProgramDataRoot
@@ -229,17 +360,20 @@ function Write-ESIRuntimeBrokerConfig {
         pipe_name = [string]$Config.RuntimePipeName
         network_name = [string]$Config.WSLCNetworkName
         ubuntu_rootfs_path = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.UbuntuRootfsRelativePath))
-        ollama_image_tar = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.OllamaImageTarRelativePath))
         litellm_image_tar = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.LiteLLMImageTarRelativePath))
-        ollama_container = [string]$Config.OllamaServiceName
+        mistralrs_container = [string]$Config.MistralRSContainerName
         litellm_container = [string]$Config.LiteLLMServiceName
-        ollama_image = [string]$Config.OllamaImageReference
+        mistralrs_images = $images
+        mistralrs_device_path = $devicePath
+        startup_script_path = Join-Path $Config.InstallRoot 'scripts\Initialize-EnterpriseSIRuntimeConfiguration.ps1'
+        generated_config_directory = $generatedDirectory
         litellm_image = [string]$Config.LiteLLMImageReference
         authorized_group = [string]$Config.RuntimeAuthorizedGroup
         monitor_interval_seconds = 5
-        litellm_config_path = Join-Path $configDirectory 'litellm.config.yaml'
+        litellm_config_path = Join-Path $generatedDirectory 'litellm.config.yaml'
         litellm_key_path = Join-Path $ProgramDataRoot 'Secrets\litellm-master-key.txt'
-        ollama_models_path = Join-Path $ProgramDataRoot 'Models'
+        mistralrs_models_path = Join-Path $ProgramDataRoot 'Models'
+        mistralrs_config_path = Join-Path $generatedDirectory 'mistralrs.toml'
     }
     $path = Join-Path -Path $configDirectory -ChildPath 'runtime-broker.json'
     $runtimeConfigJson = $runtimeConfig | ConvertTo-Json -Depth 4
@@ -247,4 +381,4 @@ function Write-ESIRuntimeBrokerConfig {
     return $path
 }
 
-Export-ModuleMember -Function Get-ESIConfigPath, Read-ESIPackageConfig, Test-ESIConfigValid, Copy-ESIManagedRuntimePayload, Write-ESILiteLLMConfiguration, Write-ESIRuntimeBrokerConfig
+Export-ModuleMember -Function Get-ESIConfigPath, Read-ESIPackageConfig, Test-ESIConfigValid, Copy-ESIManagedRuntimePayload, New-ESIModelConfiguration, Write-ESIModelConfiguration, Write-ESIRuntimeBrokerConfig

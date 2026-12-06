@@ -29,6 +29,13 @@ try {
     if (-not $installedVersion -or $registryVersion -ne $installedVersion) { exit 1 }
     if (-not (Get-Service -Name $runtimeService -ErrorAction SilentlyContinue)) { exit 1 }
     if (-not (Test-Path -LiteralPath $programDataRoot -PathType Container)) { exit 1 }
+    $brokerPath = Join-Path $programDataRoot 'Config\runtime-broker.json'
+    if (-not (Test-Path -LiteralPath $brokerPath -PathType Leaf)) { exit 1 }
+    $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
+    if (-not $broker.PSObject.Properties['mistralrs_device_path'] -or
+        -not $broker.PSObject.Properties['startup_script_path'] -or
+        -not (Test-Path -LiteralPath $broker.mistralrs_device_path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $broker.startup_script_path -PathType Leaf)) { exit 1 }
 
     Write-Output 'Installed'
     exit 0

@@ -4,9 +4,9 @@
   "InstallRoot": "",
   "ProgramDataRoot": "C:\\ProgramData\\EnterpriseSI",
   "ServiceAccountName": "",
-  "OllamaServiceName": "EnterpriseSI-Ollama",
+  "MistralRSContainerName": "EnterpriseSI-MistralRS",
   "LiteLLMServiceName": "EnterpriseSI-LiteLLM",
-  "OllamaEndpoint": "http://0.0.0.0:11434",
+  "MistralRSEndpoint": "http://0.0.0.0:1234",
   "LiteLLMEndpoint": "http://0.0.0.0:4000",
   "RuntimeModelPullsEnabled": true,
   "RequireLiteLLMApiKey": false

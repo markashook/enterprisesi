@@ -41,18 +41,18 @@ Describe 'Firewall - Policy file' {
         $litellmBlockRule | Should -Not -BeNullOrEmpty
     }
 
-    It 'Firewall policy has no Ollama host firewall rule' {
+    It 'Firewall policy has no MistralRS host firewall rule' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaRules = $policy.Rules | Where-Object { $_.Name -like '*Ollama*' }
-        $ollamaRules | Should -BeNullOrEmpty
+        $mistralrsRules = $policy.Rules | Where-Object { $_.Name -like '*MistralRS*' }
+        $mistralrsRules | Should -BeNullOrEmpty
     }
 
-    It 'Firewall policy does not publish Ollama port 11434' {
+    It 'Firewall policy does not publish MistralRS port 1234' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $ollamaPortRules = $policy.Rules | Where-Object {
-            $_.LocalPort -eq 11434 -or $_.RemotePort -eq 11434
+        $mistralrsPortRules = $policy.Rules | Where-Object {
+            $_.LocalPort -eq 1234 -or $_.RemotePort -eq 1234
         }
-        $ollamaPortRules | Should -BeNullOrEmpty
+        $mistralrsPortRules | Should -BeNullOrEmpty
     }
 
     It 'LiteLLM rules target port 4000' {
@@ -66,9 +66,9 @@ Describe 'Firewall - Policy file' {
         }
     }
 
-    It 'Firewall policy contains no Ollama host port rules' {
+    It 'Firewall policy contains no MistralRS host port rules' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        ($policy.Rules | Where-Object { $_.Name -like '*Ollama*' -or $_.LocalPort -eq 11434 }) | Should -BeNullOrEmpty
+        ($policy.Rules | Where-Object { $_.Name -like '*MistralRS*' -or $_.LocalPort -eq 1234 }) | Should -BeNullOrEmpty
     }
 }
 
@@ -99,11 +99,11 @@ Describe 'Firewall - Module' {
 }
 
 Describe 'Firewall - Security requirements' {
-    It 'LiteLLM endpoint is loopback-only and Ollama is internal-only' {
+    It 'LiteLLM endpoint is loopback-only and MistralRS is internal-only' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
         $config.LiteLLMEndpoint | Should -Match '^http://127\.'
-        $config.OllamaEndpoint | Should -Be 'http://EnterpriseSI-Ollama:11434'
+        $config.MistralRSEndpoint | Should -Be 'http://EnterpriseSI-MistralRS:1234'
     }
 
     It 'Config RuntimeModelPullsEnabled is false by default' {

@@ -9,23 +9,13 @@ function Get-ESIFirewallRuleDefinitions {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-',
-
-        [Parameter()]
-        [AllowNull()]
-        [string]$OllamaProgramPath
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
     $rules = @(
         [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to LiteLLM. Loopback binding remains the primary protection.' },
         [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to LiteLLM.' }
     )
-
-    if (-not [string]::IsNullOrWhiteSpace($OllamaProgramPath)) {
-        foreach ($rule in $rules | Where-Object { $_.Name -like ($Prefix + 'Ollama-*') }) {
-            $rule.Program = $OllamaProgramPath
-        }
-    }
 
     return $rules
 }
@@ -35,14 +25,10 @@ function New-ESIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-',
-
-        [Parameter()]
-        [AllowNull()]
-        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe'
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
-    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath)) {
+    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix)) {
         if (-not (Get-NetFirewallRule -DisplayName $definition.Name -ErrorAction SilentlyContinue)) {
             $splat = @{
                 DisplayName = $definition.Name
@@ -108,17 +94,13 @@ function Repair-ESIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-',
-
-        [Parameter()]
-        [AllowNull()]
-        [string]$OllamaProgramPath = 'C:\Program Files\EnterpriseSI\Runtime\ollama.exe'
+        [string]$Prefix = 'EnterpriseSI-'
     )
 
     $status = Test-ESIFirewallRules -Prefix $Prefix
     $missing = @($status.GetEnumerator() | Where-Object { $_.Key -ne 'LoopbackIsolationNote' -and $_.Value.State -eq 'FAIL' })
     if ($missing.Count -gt 0) {
-        New-ESIFirewallRules -Prefix $Prefix -OllamaProgramPath $OllamaProgramPath | Out-Null
+        New-ESIFirewallRules -Prefix $Prefix | Out-Null
     }
 
     return (Test-ESIFirewallRules -Prefix $Prefix)

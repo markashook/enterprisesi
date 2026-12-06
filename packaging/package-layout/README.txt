@@ -42,7 +42,7 @@ REQUIREMENTS
 ENDPOINTS AFTER INSTALL
 -----------------------
   API gateway:   http://127.0.0.1:4000   (user-facing, requires API key)
-  Model runtime: EnterpriseSI-Ollama:11434 (internal WSLC network only)
+  Model runtime: EnterpriseSI-MistralRS:1234 (internal WSLC network only)
 
 SUPPORT
 -------

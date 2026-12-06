@@ -16,12 +16,16 @@ try {
     $requiredPaths = [ordered]@{
         WSL = $config.WslInstallerRelativePath
         UbuntuRootFS = $config.UbuntuRootfsRelativePath
-        OllamaImage = $config.OllamaImageTarRelativePath
+        MistralRSImage = $config.MistralRSImageTarRelativePath
+        MistralRSCudaAdaImage = $config.MistralRSCudaAdaImageTarRelativePath
+        MistralRSCudaBlackwellImage = $config.MistralRSCudaBlackwellImageTarRelativePath
         LiteLLMImage = $config.LiteLLMImageTarRelativePath
         RuntimeBroker = 'vendor\service-wrapper\EnterpriseSI-Manager.exe'
     }
     $imageReferences = @{
-        OllamaImage = $config.OllamaImageReference
+        MistralRSImage = $config.MistralRSImageReference
+        MistralRSCudaAdaImage = $config.MistralRSCudaAdaImageReference
+        MistralRSCudaBlackwellImage = $config.MistralRSCudaBlackwellImageReference
         LiteLLMImage = $config.LiteLLMImageReference
     }
     if ($dependencies.PSObject.Properties.Name.Count -ne $requiredPaths.Count) {

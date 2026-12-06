@@ -2,15 +2,15 @@
   "Models": [
     {
       "Alias": "approved-chat",
-      "Backend": "ollama_chat/approved-chat-model",
+      "ModelDirectory": "approved-chat-model",
       "Description": "Approved general chat model",
-      "Enabled": true
+      "Enabled": false
     },
     {
       "Alias": "approved-code",
-      "Backend": "ollama_chat/approved-code-model",
+      "ModelDirectory": "approved-code-model",
       "Description": "Approved coding assistance model",
-      "Enabled": true
+      "Enabled": false
     }
   ]
 }

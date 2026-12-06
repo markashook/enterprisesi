@@ -151,7 +151,7 @@ jobs:
           $failed = $false
 
           $expectedGateway = 'http://127.0.0.1:4000'
-          $expectedBackend = "http://$($config.OllamaServiceName):11434"
+          $expectedBackend = "http://$($config.MistralRSContainerName):1234"
 
           if ($config.LiteLLMEndpoint -ne $expectedGateway) {
             Write-Host "FAIL: LiteLLMEndpoint must match the WSLC broker's loopback binding ($expectedGateway)"
@@ -160,11 +160,11 @@ jobs:
             Write-Host "PASS: LiteLLMEndpoint uses the host loopback binding"
           }
 
-          if ($config.OllamaEndpoint -ne $expectedBackend) {
-            Write-Host "FAIL: OllamaEndpoint must use the internal WSLC container address ($expectedBackend)"
+          if ($config.MistralRSEndpoint -ne $expectedBackend) {
+            Write-Host "FAIL: MistralRSEndpoint must use the internal WSLC container address ($expectedBackend)"
             $failed = $true
           } else {
-            Write-Host "PASS: OllamaEndpoint uses the internal WSLC container address"
+            Write-Host "PASS: MistralRSEndpoint uses the internal WSLC container address"
           }
 
           # RuntimeModelPullsEnabled must be false by default
@@ -329,40 +329,77 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # Author emails of AI agents. Keep in sync with CONTRIBUTING.md.
-          AGENT_EMAILS: 198982749+Copilot@users.noreply.github.com
+          # GitHub account IDs for recognized agents. 198982749 is Copilot cloud agent.
+          AGENT_GITHUB_IDS: '198982749'
         run: |
-          set -uo pipefail
+          set -euo pipefail
+          github_noreply_pattern='^([0-9]+)\+[^@[:space:]]+@users\.noreply\.github\.com$'
           is_agent() {
-            case " $AGENT_EMAILS " in *" $1 "*) return 0 ;; esac
+            [[ ${1,,} =~ $github_noreply_pattern ]] || return 1
+            case " $AGENT_GITHUB_IDS " in *" ${BASH_REMATCH[1]} "*) return 0 ;; esac
             return 1
           }
-          failed=0
-          for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
-            msg=$(git log -1 --format=%B "$sha")
-            author_email=$(git log -1 --format=%ae "$sha")
-            signoff="Signed-off-by: $(git log -1 --format='%an <%ae>' "$sha")"
 
-            # A human author signs off as themselves. An agent author needs a
-            # sign-off from a non-agent identity: a human certifies agent work.
-            if is_agent "$author_email"; then
-              human=0
-              while IFS= read -r line; do
-                email=${line##*<}
-                email=${email%>}
-                is_agent "$email" || human=1
-              done < <(printf '%s\n' "$msg" | grep -E '^Signed-off-by: .+ <[^>]+>$' || true)
-              if [ "$human" -eq 1 ]; then
-                echo "PASS: $sha (agent-authored, human sign-off)"
-                continue
-              fi
-              echo "FAIL: $sha is agent-authored and needs a Signed-off-by line from a human. See CONTRIBUTING.md."
-            elif printf '%s\n' "$msg" | grep -Fxq "$signoff"; then
+          identity_pattern='^([^<>]+) <([^<>[:space:]@]+@[^<>[:space:]@]+)>$'
+          is_human() {
+            [[ $1 =~ $identity_pattern ]] || return 1
+            local name=${BASH_REMATCH[1],,} email=${BASH_REMATCH[2],,}
+            [[ $name != *'[bot]'* && $email != *'[bot]'* && $email != noreply@github.com ]] && ! is_agent "$email"
+          }
+
+          # Descendants are visited first so a follow-up sign-off can cover an
+          # exact ancestor without rewriting the original commit.
+          commits=$(git rev-list --topo-order --no-merges "$BASE_SHA..$HEAD_SHA")
+          declare -A attested=()
+          failed=0
+          for sha in $commits; do
+            author=$(git show -s --format='%an <%ae>' "$sha")
+            author_email=$(git show -s --format=%ae "$sha")
+            trailers=$(git show -s --format=%B "$sha" | git interpret-trailers --parse)
+            author_signed=0
+            human_signed=0
+            agent_coauthor=0
+            targets=()
+
+            while IFS= read -r trailer; do
+              key=${trailer%%:*}
+              value=${trailer#*: }
+              case "${key,,}" in
+                signed-off-by)
+                  if is_human "$value"; then
+                    human_signed=1
+                    if [[ $value == "$author" ]]; then author_signed=1; fi
+                  fi
+                  ;;
+                co-authored-by)
+                  if [[ $value =~ $identity_pattern ]] && is_agent "${BASH_REMATCH[2]}"; then
+                    agent_coauthor=1
+                  fi
+                  ;;
+                dco-for) targets+=("$value") ;;
+              esac
+            done <<< "$trailers"
+
+            if (( author_signed )); then
               echo "PASS: $sha (author sign-off)"
-              continue
+              for target in "${targets[@]}"; do
+                if [[ ! $target =~ ^[0-9a-f]{40}$ || $target == "$sha" ]] ||
+                   ! grep -Fxq "$target" <<< "$commits" ||
+                   ! git merge-base --is-ancestor "$target" "$sha"; then
+                  continue
+                fi
+                target_email=$(git show -s --format=%ae "$target")
+                if is_agent "$target_email" || [[ $(git show -s --format='%an <%ae>' "$target") == "$author" ]]; then
+                  attested[$target]=$sha
+                fi
+              done
+            elif is_agent "$author_email" && (( human_signed )); then
+              echo "PASS: $sha (agent-authored, human sign-off)"
+            elif { is_agent "$author_email" || (( agent_coauthor )); } && [[ -n ${attested[$sha]:-} ]]; then
+              echo "PASS: $sha (human sign-off in ${attested[$sha]})"
             else
-              echo "FAIL: $sha is missing '$signoff'. See CONTRIBUTING.md."
+              echo "FAIL: $sha needs a DCO sign-off. See CONTRIBUTING.md."
+              failed=1
             fi
-            failed=1
           done
-          exit $failed
+          exit "$failed"
