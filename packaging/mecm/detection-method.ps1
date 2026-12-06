@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    MECM/SCCM detection method for EnterpriseAI Local Runtime and Gateway.
+    MECM/SCCM detection method for EnterpriseSI Local Runtime and Gateway.
 
 .DESCRIPTION
-    This script is used as the MECM/SCCM detection method for the EnterpriseAI application.
+    This script is used as the MECM/SCCM detection method for the EnterpriseSI application.
     It checks whether the package is correctly installed by verifying:
     - Registry key and version
     - Services exist
@@ -23,11 +23,14 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$RegistryKey = 'HKLM:\Software\EnterpriseAI\LocalRuntimeGateway'
-$ExpectedInstallRoot = 'C:\Program Files\EnterpriseAI'
-$ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseAI'
-$OllamaServiceName = 'EnterpriseAI-Ollama'
-$LiteLLMServiceName = 'EnterpriseAI-LiteLLM'
+$RegistryKey = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+$ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
+$ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
+$LegacyComponentNames = 'EnterpriseSI-Ollama', 'EnterpriseSI-MistralRS', 'EnterpriseSI-LiteLLM'
+$InferenceRuntimeContainerName = 'EnterpriseSI-InferenceRuntime'
+$ApiGatewayContainerName = 'EnterpriseSI-ApiGateway'
+$RuntimeServiceName = 'EnterpriseSI-Manager'
+$RuntimePipeName = 'EnterpriseSI-Manager'
 $VersionFile = Join-Path $ExpectedInstallRoot 'VERSION'
 
 function Get-ExpectedVersion {
@@ -62,16 +65,17 @@ try {
         exit 0
     }
 
-    # 4. Check Ollama service exists
-    $ollamaService = Get-Service -Name $OllamaServiceName -ErrorAction SilentlyContinue
-    if (-not $ollamaService) {
+    # 4. Check the single runtime service exists
+    $runtimeService = Get-Service -Name $RuntimeServiceName -ErrorAction SilentlyContinue
+    if (-not $runtimeService) {
         exit 0
     }
 
-    # 5. Check LiteLLM service exists
-    $litellmService = Get-Service -Name $LiteLLMServiceName -ErrorAction SilentlyContinue
-    if (-not $litellmService) {
-        exit 0
+    # 5. Check removed native services are absent
+    foreach ($nativeServiceName in ($LegacyComponentNames + @($InferenceRuntimeContainerName, $ApiGatewayContainerName))) {
+        if (Get-Service -Name $nativeServiceName -ErrorAction SilentlyContinue) {
+            exit 0
+        }
     }
 
     # 6. Check install root directory exists
@@ -83,6 +87,15 @@ try {
     if (-not (Test-Path $ExpectedProgramDataRoot -PathType Container)) {
         exit 0
     }
+
+    # 8. Detect the managed Inference Runtime package even when inference is disabled.
+    $brokerPath = Join-Path $ExpectedProgramDataRoot 'Config\runtime-broker.json'
+    if (-not (Test-Path -LiteralPath $brokerPath -PathType Leaf)) { exit 0 }
+    $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
+    if (-not $broker.PSObject.Properties['inference_runtime_device_path'] -or
+        -not $broker.PSObject.Properties['startup_script_path'] -or
+        -not (Test-Path -LiteralPath $broker.inference_runtime_device_path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $broker.startup_script_path -PathType Leaf)) { exit 0 }
 
     # All checks passed - output detected value and exit 0
     Write-Output "Installed"

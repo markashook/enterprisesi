@@ -1,54 +1,25 @@
-# Connecting AI Clients
+# Connect an editor or API client
 
-## Endpoint
+Choose an OpenAI-compatible provider in your client and use these settings:
 
-Connect your AI client to the LiteLLM endpoint:
+| Setting | Value |
+| --- | --- |
+| Base URL | `http://127.0.0.1:<port>/v1`, using the configured port. The default is `http://127.0.0.1:4000/v1`. |
+| API key | Your assigned [API Gateway](../engineering/architecture.md#api-gateway) key |
+| Model | A name the [API Gateway](../engineering/architecture.md#api-gateway) returns from /v1/models |
 
-```
-http://127.0.0.1:4000
-```
+The [API Gateway](../engineering/architecture.md#api-gateway) listens on your workstation. Use it for all client requests. The [Inference Runtime](../engineering/architecture.md#inference-runtime) is inside the container network.
 
-This endpoint is only accessible from the local workstation (loopback). It is not accessible from other machines on the network.
+## Find a model and try a request
 
-## Authentication
-
-All requests require an API key. Set the `Authorization` header:
-
-```
-Authorization: ******
-```
-
-Contact your administrator for your API key.
-
-## OpenAI-Compatible API
-
-LiteLLM exposes an OpenAI-compatible API. Any client that supports OpenAI can connect by changing the base URL to `http://127.0.0.1:4000` and using your API key.
-
-## Available Models
-
-Available model aliases are managed by your administrator. To list available models:
+In a shell where `OPENAI_API_KEY` is set, list the models. Set `OPENAI_BASE_URL` to your configured base URL if your workstation uses a different port.
 
 ```bash
-curl http://127.0.0.1:4000/v1/models \
-  -H "Authorization: ******"
+gateway_url="${OPENAI_BASE_URL:-http://127.0.0.1:4000/v1}"
+curl "${gateway_url%/}/models" \
+  -H "Authorization: Bearer $OPENAI_API_KEY"
 ```
 
-Common aliases (configured by your administrator):
-- `approved-chat` — General purpose chat
-- `approved-code` — Code assistance
+Copy an ID from the response into your client. Managed workstations may offer approved-chat or approved-code.
 
-## Important: Ollama Is Not a User Endpoint
-
-The Ollama service runs on `http://127.0.0.2:11434` and is a **protected backend service**. Do not connect your AI client directly to Ollama. All user traffic should go through LiteLLM at `http://127.0.0.1:4000`.
-
-## Basic Test
-
-```bash
-curl http://127.0.0.1:4000/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -H "Authorization: ******" \
-  -d '{
-    "model": "approved-chat",
-    "messages": [{"role": "user", "content": "Hello!"}]
-  }'
-```
+Send a short prompt in the client. If it cannot connect, check that the [API Gateway](../engineering/architecture.md#api-gateway) is running. For HTTP 401, verify the key. For an unavailable model, confirm the exact model ID returned by the [API Gateway](../engineering/architecture.md#api-gateway). [API key setup](api-key-use.md)

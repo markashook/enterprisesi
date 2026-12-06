@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds the EnterpriseAI release package ZIP artifact.
+    Builds the EnterpriseSI release package ZIP artifact.
 
 .DESCRIPTION
     Assembles all package components into a release ZIP archive with the standard layout:
 
-        EnterpriseAI-LocalRuntimeGateway/
+        EnterpriseSI-LocalRuntimeGateway/
         ├── README.txt
         ├── VERSION
         ├── manifest/
@@ -16,7 +16,7 @@
         ├── docs/
         └── packaging/mecm/
 
-    Output filename format: EnterpriseAI-LocalRuntimeGateway-<version>-win-x64.zip
+    Output filename format: EnterpriseSI-LocalRuntimeGateway-<version>-win-x64.zip
 
 .PARAMETER RepoRoot
     Root of the repository. Defaults to two levels up from script location.
@@ -27,8 +27,8 @@
 .PARAMETER Version
     Package version string. Defaults to contents of VERSION file.
 
-.PARAMETER SkipVendorCheck
-    Allow building even if vendor directories are empty (for testing; not for release).
+.PARAMETER Release
+    Require pinned release dependencies and verify staged artifacts before building.
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
@@ -43,7 +43,7 @@ param(
     [string]$Version,
 
     [Parameter()]
-    [switch]$SkipVendorCheck
+    [switch]$Release
 )
 
 Set-StrictMode -Version Latest
@@ -63,6 +63,61 @@ function Write-Log {
     Write-Host "[$ts] [$Severity] $Message"
 }
 
+function New-ESIStreamingZip {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$SourceDirectory,
+
+        [Parameter(Mandatory = $true)]
+        [string]$DestinationPath
+    )
+
+    Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem -ErrorAction Stop
+
+    if (Test-Path -LiteralPath $DestinationPath -PathType Leaf) {
+        Remove-Item -LiteralPath $DestinationPath -Force
+    }
+
+    $destinationStream = [System.IO.File]::Open(
+        $DestinationPath,
+        [System.IO.FileMode]::Create,
+        [System.IO.FileAccess]::Write,
+        [System.IO.FileShare]::None
+    )
+    $archive = [System.IO.Compression.ZipArchive]::new(
+        $destinationStream,
+        [System.IO.Compression.ZipArchiveMode]::Create,
+        $false
+    )
+
+    try {
+        $rootPrefix = (Get-Item -LiteralPath $SourceDirectory).FullName.TrimEnd(
+            [IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar
+        ) + [IO.Path]::DirectorySeparatorChar
+        foreach ($file in Get-ChildItem -LiteralPath $SourceDirectory -Recurse -File) {
+            $relativePath = $file.FullName.Substring($rootPrefix.Length).Replace('\', '/')
+            $entry = $archive.CreateEntry(
+                $relativePath,
+                [System.IO.Compression.CompressionLevel]::NoCompression
+            )
+            $sourceStream = [System.IO.File]::OpenRead($file.FullName)
+            $entryStream = $entry.Open()
+            try {
+                $sourceStream.CopyTo($entryStream)
+            }
+            finally {
+                $entryStream.Dispose()
+                $sourceStream.Dispose()
+            }
+        }
+    }
+    finally {
+        $archive.Dispose()
+        $destinationStream.Dispose()
+    }
+}
+
+$stagingDir = $null
 try {
     # Determine version
     if (-not $Version) {
@@ -75,32 +130,40 @@ try {
     }
     Write-Log "Building package version: $Version"
 
-    # Validate no PLACEHOLDER in lock file
-    $lockFile = Join-Path $RepoRoot 'manifest\dependencies.lock.json'
-    if (Test-Path $lockFile) {
-        $lockContent = Get-Content $lockFile -Raw
-        if ($lockContent -match '"PLACEHOLDER"') {
-            Write-Log "dependencies.lock.json contains PLACEHOLDER values. Update all pinned versions/hashes before building a release." 'ERROR'
-            exit 5
+    $dependencyScript = Join-Path $PSScriptRoot 'New-DependencyBundle.ps1'
+    $runtimeExecutable = Join-Path $RepoRoot 'vendor\service-wrapper\EnterpriseSI-Manager.exe'
+    if ($Release) {
+        $verifyScript = Join-Path $PSScriptRoot 'Verify-DependencyBundle.ps1'
+        $verifyArgs = @{
+            LockFilePath = Join-Path $RepoRoot 'manifest\dependencies.lock.json'
+            PackageConfigPath = Join-Path $RepoRoot 'config\enterprisesi.package.json'
+            VendorRoot = Join-Path $RepoRoot 'vendor'
         }
-    }
+        & $verifyScript @verifyArgs -MetadataOnly
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    # Check vendor directories (unless skipped)
-    if (-not $SkipVendorCheck) {
-        $vendorDirs = @('ollama', 'litellm', 'python', 'service-wrapper')
-        foreach ($vdir in $vendorDirs) {
-            $vpath = Join-Path $RepoRoot "vendor\$vdir"
-            $items = Get-ChildItem $vpath -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne '.gitkeep' }
-            if (-not $items) {
-                Write-Log "Vendor directory '$vdir' is empty. Run New-DependencyBundle.ps1 first." 'ERROR'
-                exit 5
-            }
+        $lock = Get-Content -LiteralPath $verifyArgs.LockFilePath -Raw | ConvertFrom-Json
+        $missingArtifacts = $lock.Dependencies.PSObject.Properties.Value | Where-Object {
+            -not (Test-Path -LiteralPath (Join-Path $RepoRoot "$($_.VendorPath)/$($_.ArtifactFilename)") -PathType Leaf)
         }
+        if ($missingArtifacts) {
+            Write-Log 'Missing release artifacts; retrieving pinned build dependencies...'
+            & $dependencyScript -LockFilePath $verifyArgs.LockFilePath -OutputPath $RepoRoot
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        $null = & $verifyScript @verifyArgs
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    } else {
+        if (-not (Test-Path -LiteralPath $runtimeExecutable -PathType Leaf)) {
+            & $dependencyScript -OutputPath $RepoRoot
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        Write-Log 'Building source/package-development ZIP; use -Release for verified release content.'
     }
 
     # Prepare staging directory
-    $stagingDir = Join-Path $env:TEMP "EnterpriseAI-Build-$(Get-Date -Format 'yyyyMMddHHmmss')"
-    $packageDir = Join-Path $stagingDir 'EnterpriseAI-LocalRuntimeGateway'
+    $stagingDir = Join-Path $env:TEMP "EnterpriseSI-Build-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    $packageDir = Join-Path $stagingDir 'EnterpriseSI-LocalRuntimeGateway'
     New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
 
     Write-Log "Staging package to: $packageDir"
@@ -113,11 +176,19 @@ try {
         @{ Src = 'manifest';          Dst = 'manifest' }
         @{ Src = 'config';            Dst = 'config' }
         @{ Src = 'scripts';           Dst = 'scripts' }
-        @{ Src = 'vendor';            Dst = 'vendor' }
         @{ Src = 'docs';              Dst = 'docs' }
         @{ Src = 'packaging\mecm';    Dst = 'packaging\mecm' }
         @{ Src = 'packaging\package-layout\README.txt'; Dst = 'README.txt' }
     )
+
+    if ($Release) {
+        foreach ($dependency in $lock.Dependencies.PSObject.Properties.Value) {
+            $relativePath = Join-Path $dependency.VendorPath $dependency.ArtifactFilename
+            $copyMappings += @{ Src = $relativePath; Dst = $relativePath }
+        }
+    } else {
+        $copyMappings += @{ Src = 'vendor'; Dst = 'vendor' }
+    }
 
     foreach ($mapping in $copyMappings) {
         $src = Join-Path $RepoRoot $mapping.Src
@@ -137,18 +208,25 @@ try {
         }
     }
 
+    if ($Release) {
+        $verifyArgs.VendorRoot = Join-Path $packageDir 'vendor'
+        $verifiedHashes = & $verifyScript @verifyArgs
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $verifiedHashes | Set-Content -LiteralPath (Join-Path $packageDir 'manifest\hashes.sha256') -Encoding ASCII
+    }
+
     # Create output directory
     if (-not (Test-Path $OutputDir)) {
         New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
     }
 
     # Build ZIP
-    $zipName = "EnterpriseAI-LocalRuntimeGateway-$Version-win-x64.zip"
+    $zipName = "EnterpriseSI-LocalRuntimeGateway-$Version-win-x64.zip"
     $zipPath = Join-Path $OutputDir $zipName
 
     Write-Log "Creating ZIP: $zipPath"
     if ($PSCmdlet.ShouldProcess($zipPath, "Create ZIP archive")) {
-        Compress-Archive -Path $packageDir -DestinationPath $zipPath -Force
+        New-ESIStreamingZip -SourceDirectory $packageDir -DestinationPath $zipPath
     }
 
     # Generate checksum

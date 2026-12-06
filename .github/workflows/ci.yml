@@ -32,9 +32,12 @@ jobs:
 
           foreach ($file in $psFiles) {
             try {
+              $tokens = $null
+              $parseErrors = $null
               $null = [System.Management.Automation.Language.Parser]::ParseFile(
-                $file.FullName, [ref]$null, [ref]$null
+                $file.FullName, [ref]$tokens, [ref]$parseErrors
               )
+              if ($parseErrors) { throw ($parseErrors.Message -join '; ') }
               Write-Host "  PASS: $($file.FullName)"
             } catch {
               Write-Host "  FAIL: $($file.FullName) - $($_.Exception.Message)"
@@ -140,30 +143,29 @@ jobs:
             Write-Host "powershell-yaml not available, skipping YAML validation: $($_.Exception.Message)"
           }
 
-      - name: Check default endpoints are loopback-only
+      - name: Check managed WSLC endpoints and offline policy
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $config = Get-Content 'config\enterpriseai.package.json' -Raw | ConvertFrom-Json
+          $config = Get-Content 'config\enterprisesi.package.json' -Raw | ConvertFrom-Json
           $failed = $false
 
-          $litellmEndpoint = $config.LiteLLMEndpoint
-          $ollamaEndpoint = $config.OllamaEndpoint
+          Import-Module '.\scripts\modules\EnterpriseSI.Config.psm1'
+          $expectedBackend = "http://$($config.InferenceRuntimeContainerName):1234"
 
-          # LiteLLM must bind to 127.0.0.1
-          if ($litellmEndpoint -notmatch '^http://127\.') {
-            Write-Host "FAIL: LiteLLMEndpoint '$litellmEndpoint' is not loopback-only (must match 127.x.x.x)"
+          try {
+            $gatewayPort = Get-ESIApiGatewayPort -Endpoint $config.ApiGatewayEndpoint
+            Write-Host "PASS: ApiGatewayEndpoint uses host loopback on port $gatewayPort"
+          } catch {
+            Write-Host "FAIL: $($_.Exception.Message)"
             $failed = $true
-          } else {
-            Write-Host "PASS: LiteLLMEndpoint is loopback: $litellmEndpoint"
           }
 
-          # Ollama must bind to 127.x.x.x
-          if ($ollamaEndpoint -notmatch '^http://127\.') {
-            Write-Host "FAIL: OllamaEndpoint '$ollamaEndpoint' is not loopback-only (must match 127.x.x.x)"
+          if ($config.InferenceRuntimeEndpoint -ne $expectedBackend) {
+            Write-Host "FAIL: InferenceRuntimeEndpoint must use the internal WSLC container address ($expectedBackend)"
             $failed = $true
           } else {
-            Write-Host "PASS: OllamaEndpoint is loopback: $ollamaEndpoint"
+            Write-Host "PASS: InferenceRuntimeEndpoint uses the internal WSLC container address"
           }
 
           # RuntimeModelPullsEnabled must be false by default
@@ -174,17 +176,17 @@ jobs:
             Write-Host "PASS: RuntimeModelPullsEnabled is false"
           }
 
-          # RequireLiteLLMApiKey must be true by default
-          if ($config.RequireLiteLLMApiKey -ne $true) {
-            Write-Host "FAIL: RequireLiteLLMApiKey must default to true"
+          # RequireApiGatewayApiKey must be true by default
+          if ($config.RequireApiGatewayApiKey -ne $true) {
+            Write-Host "FAIL: RequireApiGatewayApiKey must default to true"
             $failed = $true
           } else {
-            Write-Host "PASS: RequireLiteLLMApiKey is true"
+            Write-Host "PASS: RequireApiGatewayApiKey is true"
           }
 
           if ($failed) { exit 1 }
 
-      - name: Check firewall rule names use EnterpriseAI- prefix
+      - name: Check firewall rule names use EnterpriseSI- prefix
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
@@ -192,8 +194,8 @@ jobs:
           $failed = $false
 
           foreach ($rule in $firewallPolicy.Rules) {
-            if ($rule.Name -notlike 'EnterpriseAI-*') {
-              Write-Host "FAIL: Firewall rule '$($rule.Name)' does not start with 'EnterpriseAI-'"
+            if ($rule.Name -notlike 'EnterpriseSI-*') {
+              Write-Host "FAIL: Firewall rule '$($rule.Name)' does not start with 'EnterpriseSI-'"
               $failed = $true
             } else {
               Write-Host "PASS: $($rule.Name)"
@@ -208,9 +210,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           $installScripts = @(
-            'scripts\Install-EnterpriseAI.ps1',
-            'scripts\Repair-EnterpriseAI.ps1',
-            'scripts\Uninstall-EnterpriseAI.ps1'
+            'scripts\Install-EnterpriseSI.ps1',
+            'scripts\Repair-EnterpriseSI.ps1',
+            'scripts\Uninstall-EnterpriseSI.ps1'
           )
 
           $hardFailPatterns = @(
@@ -297,6 +299,7 @@ jobs:
 
           $result = Invoke-Pester -Configuration $pesterConfig
 
+          if ($result.TotalCount -eq 0) { throw 'No managed Pester tests ran.' }
           if ($result.FailedCount -gt 0) {
             Write-Host "$($result.FailedCount) Pester test(s) failed."
             exit 1
@@ -311,3 +314,93 @@ jobs:
           name: pester-test-results
           path: test-results.xml
           if-no-files-found: ignore
+
+  dco:
+    name: DCO sign-off
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify Developer Certificate of Origin sign-off
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # GitHub account IDs for recognized agents. 198982749 is Copilot cloud agent.
+          AGENT_GITHUB_IDS: '198982749'
+        run: |
+          set -euo pipefail
+          github_noreply_pattern='^([0-9]+)\+[^@[:space:]]+@users\.noreply\.github\.com$'
+          is_agent() {
+            [[ ${1,,} =~ $github_noreply_pattern ]] || return 1
+            case " $AGENT_GITHUB_IDS " in *" ${BASH_REMATCH[1]} "*) return 0 ;; esac
+            return 1
+          }
+
+          identity_pattern='^([^<>]+) <([^<>[:space:]@]+@[^<>[:space:]@]+)>$'
+          is_human() {
+            [[ $1 =~ $identity_pattern ]] || return 1
+            local name=${BASH_REMATCH[1],,} email=${BASH_REMATCH[2],,}
+            [[ $name != *'[bot]'* && $email != *'[bot]'* && $email != noreply@github.com ]] && ! is_agent "$email"
+          }
+
+          # Descendants are visited first so a follow-up sign-off can cover an
+          # exact ancestor without rewriting the original commit.
+          commits=$(git rev-list --topo-order --no-merges "$BASE_SHA..$HEAD_SHA")
+          declare -A attested=()
+          failed=0
+          for sha in $commits; do
+            author=$(git show -s --format='%an <%ae>' "$sha")
+            author_email=$(git show -s --format=%ae "$sha")
+            trailers=$(git show -s --format=%B "$sha" | git interpret-trailers --parse)
+            author_signed=0
+            human_signed=0
+            agent_coauthor=0
+            targets=()
+
+            while IFS= read -r trailer; do
+              key=${trailer%%:*}
+              value=${trailer#*: }
+              case "${key,,}" in
+                signed-off-by)
+                  if is_human "$value"; then
+                    human_signed=1
+                    if [[ $value == "$author" ]]; then author_signed=1; fi
+                  fi
+                  ;;
+                co-authored-by)
+                  if [[ $value =~ $identity_pattern ]] && is_agent "${BASH_REMATCH[2]}"; then
+                    agent_coauthor=1
+                  fi
+                  ;;
+                dco-for) targets+=("$value") ;;
+              esac
+            done <<< "$trailers"
+
+            if (( author_signed )); then
+              echo "PASS: $sha (author sign-off)"
+              for target in "${targets[@]}"; do
+                if [[ ! $target =~ ^[0-9a-f]{40}$ || $target == "$sha" ]] ||
+                   ! grep -Fxq "$target" <<< "$commits" ||
+                   ! git merge-base --is-ancestor "$target" "$sha"; then
+                  continue
+                fi
+                target_email=$(git show -s --format=%ae "$target")
+                if is_agent "$target_email" || [[ $(git show -s --format='%an <%ae>' "$target") == "$author" ]]; then
+                  attested[$target]=$sha
+                fi
+              done
+            elif is_agent "$author_email" && (( human_signed )); then
+              echo "PASS: $sha (agent-authored, human sign-off)"
+            elif { is_agent "$author_email" || (( agent_coauthor )); } && [[ -n ${attested[$sha]:-} ]]; then
+              echo "PASS: $sha (human sign-off in ${attested[$sha]})"
+            else
+              echo "FAIL: $sha needs a DCO sign-off. See CONTRIBUTING.md."
+              failed=1
+            fi
+          done
+          exit "$failed"

@@ -20,41 +20,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Validate dependencies.lock.json has no PLACEHOLDER values
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $lockFile = 'manifest\dependencies.lock.json'
-          $content = Get-Content $lockFile -Raw
-          if ($content -match '"PLACEHOLDER"') {
-            Write-Host "ERROR: dependencies.lock.json contains PLACEHOLDER values."
-            Write-Host "Update all pinned versions and SHA256 hashes before building a release package."
-            exit 5
-          }
-          Write-Host "No PLACEHOLDER values found in dependencies.lock.json."
-
-      - name: Download and stage vendor dependencies
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $version = '${{ github.event.inputs.version }}'
-          Write-Host "Running New-DependencyBundle.ps1..."
-          & '.\packaging\New-DependencyBundle.ps1' -OutputPath '.'
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "Dependency bundling failed with exit code $LASTEXITCODE"
-            exit $LASTEXITCODE
-          }
-
-      - name: Verify dependency hashes
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          & '.\packaging\Verify-DependencyBundle.ps1'
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "Hash verification failed with exit code $LASTEXITCODE"
-            exit $LASTEXITCODE
-          }
-
       - name: Generate SBOM
         shell: powershell
         run: |
@@ -69,7 +34,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $version = '${{ github.event.inputs.version }}'
-          $buildArgs = @{ RepoRoot = '.'; OutputDir = 'dist' }
+          $buildArgs = @{ RepoRoot = '.'; OutputDir = 'dist'; Release = $true }
           if ($version -ne '') { $buildArgs['Version'] = $version }
           & '.\packaging\Build-Package.ps1' @buildArgs
           if ($LASTEXITCODE -ne 0) {
@@ -85,6 +50,6 @@ jobs:
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EnterpriseAI-Package
+          name: EnterpriseSI-Package
           path: dist/
           if-no-files-found: error

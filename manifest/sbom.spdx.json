@@ -3,33 +3,33 @@
   "spdxVersion": "SPDX-2.3",
   "creationInfo": {
     "created": "PLACEHOLDER",
-    "creators": ["Tool: EnterpriseAI-Generate-Sbom"],
+    "creators": ["Tool: EnterpriseSI-Generate-Sbom"],
     "comment": "SBOM generated during CI packaging. Replace placeholders before release."
   },
-  "name": "EnterpriseAI Local Runtime and Gateway",
+  "name": "EnterpriseSI Local Runtime and Gateway",
   "dataLicense": "CC0-1.0",
-  "documentNamespace": "https://github.com/markashook/enterpriseai/sbom/PLACEHOLDER",
+  "documentNamespace": "https://github.com/markashook/enterprisesi/sbom/PLACEHOLDER",
   "packages": [
     {
-      "SPDXID": "SPDXRef-Package-EnterpriseAI",
-      "name": "EnterpriseAI Local Runtime and Gateway",
+      "SPDXID": "SPDXRef-Package-EnterpriseSI",
+      "name": "EnterpriseSI Local Runtime and Gateway",
       "versionInfo": "PLACEHOLDER",
-      "downloadLocation": "https://github.com/markashook/enterpriseai",
+      "downloadLocation": "https://github.com/markashook/enterprisesi",
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-Ollama",
-      "name": "ollama",
-      "versionInfo": "PLACEHOLDER",
-      "downloadLocation": "https://github.com/ollama/ollama",
+      "SPDXID": "SPDXRef-Package-InferenceRuntime",
+      "name": "mistral.rs CPU image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
       "licenseConcluded": "MIT",
       "licenseDeclared": "MIT",
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-LiteLLM",
+      "SPDXID": "SPDXRef-Package-ApiGateway",
       "name": "litellm",
       "versionInfo": "PLACEHOLDER",
       "downloadLocation": "https://github.com/BerriAI/litellm",
@@ -45,28 +45,70 @@
       "licenseConcluded": "PSF-2.0",
       "licenseDeclared": "PSF-2.0",
       "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-InferenceRuntimeCudaAmpere",
+      "name": "mistral.rs CUDA Ampere SM 8.6 image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-InferenceRuntimeCudaAda",
+      "name": "mistral.rs CUDA Ada image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-InferenceRuntimeCudaBlackwell",
+      "name": "mistral.rs CUDA Blackwell image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION"
     }
   ],
   "relationships": [
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-EnterpriseAI"
+      "relatedSpdxElement": "SPDXRef-Package-EnterpriseSI"
     },
     {
-      "spdxElementId": "SPDXRef-Package-EnterpriseAI",
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-Ollama"
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntime"
     },
     {
-      "spdxElementId": "SPDXRef-Package-EnterpriseAI",
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-LiteLLM"
+      "relatedSpdxElement": "SPDXRef-Package-ApiGateway"
     },
     {
-      "spdxElementId": "SPDXRef-Package-EnterpriseAI",
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
       "relatedSpdxElement": "SPDXRef-Package-Python"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntimeCudaAmpere"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntimeCudaAda"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntimeCudaBlackwell"
     }
   ]
 }

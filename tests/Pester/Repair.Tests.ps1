@@ -6,7 +6,7 @@
 
 BeforeAll {
     $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $RepairScript = Join-Path $RepoRoot 'scripts\Repair-EnterpriseAI.ps1'
+    $RepairScript = Join-Path $RepoRoot 'scripts\Repair-EnterpriseSI.ps1'
 }
 
 Describe 'Repair - Script existence' {

@@ -1,53 +1,34 @@
-# Model Policy
+# Managed WSLC model policy
 
-## Overview
+Deliver approved checkpoints through the organization's offline software-distribution process. Put each complete Hugging Face-style checkpoint in its own folder under `C:\ProgramData\EnterpriseSI\Models` (or under `Models` in the configured ProgramData root). The [Manager Service](../engineering/architecture.md#manager-service) mounts the [Model Store](../engineering/architecture.md#model-store) read-only at `/models` in the [Inference Runtime](../engineering/architecture.md#inference-runtime) container.
 
-The EnterpriseAI package does **not** install model content. Models are delivered by separate packages and placed under `C:\ProgramData\EnterpriseAI\Models`.
+For example, the `approved-chat` alias can point to `Models\approved-chat-model` containing:
 
-## Approved Models
-
-The approved model list is defined in `config/approved-models.example.json`. This file must be customized for your deployment and the active version placed at:
-
+```text
+approved-chat-model/
+  config.json
+  tokenizer.json
+  tokenizer_config.json
+  model.safetensors
+  inference-settings.json
 ```
-C:\ProgramData\EnterpriseAI\Config\approved-models.json
+
+Keep all checkpoint shards, any shard index, the tokenizer (`tokenizer.json` or `tekken.json`), the chat template, and any other metadata required by the model. Keep the upstream filenames. Copy actual files into the store when using a checkpoint exported from a cache that uses file links. [mistral.rs local model requirements](https://docs.mistralrs.dev/guides/models/run-any-model/#local-model-directories)
+
+Put a JSON object named `inference-settings.json` beside the weights. For example:
+
+```json
+{
+  "isq": "Q4K",
+  "dtype": "auto",
+  "max_model_len": 4096
+}
 ```
 
-LiteLLM will only expose model aliases defined in the approved list. Requests for other model names are rejected.
+All three keys are optional. `isq` selects quantization at load time from the delivered weights. Choose a quantization supported by the checkpoint and device. `dtype` accepts `auto`, `f16`, `bf16`, or `f32`. `max_model_len` limits the combined prompt and output length in tokens. Use `{}` for the runtime defaults. [mistral.rs quantization types](https://docs.mistralrs.dev/reference/quantization-types/)
 
-## Adding or Changing Approved Models
+Existing checkpoints with a `mistralrs.json` sidecar remain supported. When both sidecars are present, the [Inference Runtime](../engineering/architecture.md#inference-runtime) uses `inference-settings.json`.
 
-1. Edit the approved models configuration to add or modify model aliases.
-2. Run the repair script to re-render the LiteLLM configuration:
-   ```
-   .\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
-   ```
-3. Validate the configuration:
-   ```
-   .\scripts\Test-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
-   ```
+Before initial deployment, use the package's [approved-model example](../../config/approved-models.example.json) to seed the installed list. After install, edit `C:\ProgramData\EnterpriseSI\Config\approved-models.json` to change `Alias`, `ModelDirectory`, or `Enabled`. `ModelDirectory` is the single folder name under `Models`. Enable an entry after staging its checkpoint and settings. Restart [`EnterpriseSI-Manager`](../engineering/architecture.md#manager-service) to apply changes to the approved list or a sidecar, then validate each enabled alias with an authenticated chat. The [Inference Runtime](../engineering/architecture.md#inference-runtime) loads all enabled checkpoints at startup. Size the set of models for the workstation's available RAM or VRAM.
 
-## Model Content Packages
-
-Model content packages are expected to:
-1. Place model files or registry references under `C:\ProgramData\EnterpriseAI\Models`
-2. Be installed and uninstalled independently of this package
-3. Not interfere with the EnterpriseAI service configuration
-
-## Runtime Model Pulls
-
-By default, runtime model pulls are **disabled** (`RuntimeModelPullsEnabled: false`).
-
-If runtime pulls are required:
-1. Set `RuntimeModelPullsEnabled: true` in `config/enterpriseai.package.json`
-2. Set `ApprovedModelRegistryUrl` to the approved internal registry URL
-3. Run repair to apply the updated configuration
-4. Validate that only the approved registry is reachable
-
-**Security note:** Enabling runtime model pulls increases risk. Ensure the approved registry URL points to an internal, controlled registry. Public Internet model pulls are not supported.
-
-## Users Cannot Pull Models
-
-There is no supported user-facing path to pull arbitrary models:
-- LiteLLM rejects requests for unapproved model aliases
-- The Ollama API pull endpoint is not accessible to users (Ollama binds to `127.0.0.2`, not `127.0.0.1`)
-- ACLs prevent users from writing to the Models directory
+The sample entries ship disabled so the [API Gateway](../engineering/architecture.md#api-gateway) can be installed before offline model delivery. In this state the [Manager Service](../engineering/architecture.md#manager-service) runs the [API Gateway](../engineering/architecture.md#api-gateway) and validation reports inference as `SKIP`. Keep `RuntimeModelPullsEnabled` false. The [Manager Service](../engineering/architecture.md#manager-service) starts the [Inference Runtime](../engineering/architecture.md#inference-runtime) from its selected local image tar with image pulls and Hugging Face downloads disabled.

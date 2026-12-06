@@ -1,15 +1,15 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Pester tests for EnterpriseAI.Config module and config parsing.
+    Pester tests for EnterpriseSI.Config module and config parsing.
 #>
 
 $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Config.psm1'
+$script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Config.psm1'
 
 BeforeAll {
     $script:RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseAI.Config.psm1'
+    $script:ModulePath = Join-Path $script:RepoRoot 'scripts\modules\EnterpriseSI.Config.psm1'
     $ValidFixture = Join-Path $script:RepoRoot 'tests\fixtures\package-config.valid.json'
     $InvalidFixture = Join-Path $script:RepoRoot 'tests\fixtures\package-config.invalid.json'
 
@@ -29,18 +29,18 @@ Describe 'Config - Valid fixture' {
         $config.InstallRoot | Should -Not -BeNullOrEmpty
         $config.ProgramDataRoot | Should -Not -BeNullOrEmpty
         $config.ServiceAccountName | Should -Not -BeNullOrEmpty
-        $config.OllamaServiceName | Should -Not -BeNullOrEmpty
-        $config.LiteLLMServiceName | Should -Not -BeNullOrEmpty
+        $config.InferenceRuntimeContainerName | Should -Not -BeNullOrEmpty
+        $config.ApiGatewayContainerName | Should -Not -BeNullOrEmpty
     }
 
-    It 'Valid config LiteLLMEndpoint is loopback-only' {
+    It 'Valid config ApiGatewayEndpoint is loopback-only' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.LiteLLMEndpoint | Should -Match '^http://127\.'
+        $config.ApiGatewayEndpoint | Should -Match '^http://127\.'
     }
 
-    It 'Valid config OllamaEndpoint is loopback-only' {
+    It 'Valid config InferenceRuntimeEndpoint is on the runtime network' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.OllamaEndpoint | Should -Match '^http://127\.'
+        $config.InferenceRuntimeEndpoint | Should -Be 'http://EnterpriseSI-InferenceRuntime:1234'
     }
 
     It 'Valid config RuntimeModelPullsEnabled defaults to false' {
@@ -48,9 +48,9 @@ Describe 'Config - Valid fixture' {
         $config.RuntimeModelPullsEnabled | Should -Be $false
     }
 
-    It 'Valid config RequireLiteLLMApiKey defaults to true' {
+    It 'Valid config RequireApiGatewayApiKey defaults to true' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.RequireLiteLLMApiKey | Should -Be $true
+        $config.RequireApiGatewayApiKey | Should -Be $true
     }
 
     It 'Valid config PreserveProgramDataOnUninstall defaults to true' {
@@ -58,9 +58,9 @@ Describe 'Config - Valid fixture' {
         $config.PreserveProgramDataOnUninstall | Should -Be $true
     }
 
-    It 'Valid config FirewallRulePrefix starts with EnterpriseAI-' {
+    It 'Valid config FirewallRulePrefix starts with EnterpriseSI-' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.FirewallRulePrefix | Should -BeLike 'EnterpriseAI-*'
+        $config.FirewallRulePrefix | Should -BeLike 'EnterpriseSI-*'
     }
 }
 
@@ -69,14 +69,14 @@ Describe 'Config - Invalid fixture' {
         { Get-Content $InvalidFixture -Raw | ConvertFrom-Json } | Should -Not -Throw
     }
 
-    It 'Invalid config has non-loopback LiteLLMEndpoint' {
+    It 'Invalid config has non-loopback ApiGatewayEndpoint' {
         $config = Get-Content $InvalidFixture -Raw | ConvertFrom-Json
-        $config.LiteLLMEndpoint | Should -Not -Match '^http://127\.'
+        $config.ApiGatewayEndpoint | Should -Not -Match '^http://127\.'
     }
 
-    It 'Invalid config has non-loopback OllamaEndpoint' {
+    It 'Invalid config has non-loopback InferenceRuntimeEndpoint' {
         $config = Get-Content $InvalidFixture -Raw | ConvertFrom-Json
-        $config.OllamaEndpoint | Should -Not -Match '^http://127\.'
+        $config.InferenceRuntimeEndpoint | Should -Not -Match '^http://127\.'
     }
 
     It 'Invalid config has empty InstallRoot' {
@@ -85,7 +85,7 @@ Describe 'Config - Invalid fixture' {
     }
 }
 
-Describe 'Config - EnterpriseAI.Config module' {
+Describe 'Config - EnterpriseSI.Config module' {
     It 'Module file exists' {
         $script:ModulePath | Should -Exist
     }
@@ -94,18 +94,29 @@ Describe 'Config - EnterpriseAI.Config module' {
         { Import-Module $script:ModulePath -Force } | Should -Not -Throw
     }
 
-    It 'Read-EAIPackageConfig function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Read-EAIPackageConfig -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Read-ESIPackageConfig function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Read-ESIPackageConfig -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Test-EAIConfigValid function exists' -Skip:(!(Test-Path $script:ModulePath)) {
-        Get-Command -Name Test-EAIConfigValid -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
+    It 'Test-ESIConfigValid function exists' -Skip:(!(Test-Path $script:ModulePath)) {
+        Get-Command -Name Test-ESIConfigValid -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 
-    It 'Read-EAIPackageConfig returns valid config from valid fixture' -Skip:(!(Test-Path $script:ModulePath)) {
-        $result = Read-EAIPackageConfig -Path $ValidFixture
+    It 'Read-ESIPackageConfig returns valid config from valid fixture' -Skip:(!(Test-Path $script:ModulePath)) {
+        $result = Read-ESIPackageConfig -Path $ValidFixture
         $result | Should -Not -BeNullOrEmpty
         $result.PackageName | Should -Not -BeNullOrEmpty
+    }
+
+    It 'accepts a non-default loopback port and rejects invalid or non-loopback addresses' {
+        $config = Read-ESIPackageConfig -Path $ValidFixture
+        $config.ApiGatewayEndpoint = 'http://127.0.0.1:4300'
+        Test-ESIConfigValid -Config $config | Should -BeTrue
+        Get-ESIApiGatewayPort -Endpoint $config.ApiGatewayEndpoint | Should -Be 4300
+        foreach ($endpoint in @('http://0.0.0.0:4300', 'http://127.0.0.1:0', 'http://127.0.0.1:65536', 'http://127.0.0.1:4300/v1')) {
+            $config.ApiGatewayEndpoint = $endpoint
+            Test-ESIConfigValid -Config $config | Should -BeFalse
+        }
     }
 }
 

@@ -6,7 +6,7 @@
 
 BeforeAll {
     $RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-    $UninstallScript = Join-Path $RepoRoot 'scripts\Uninstall-EnterpriseAI.ps1'
+    $UninstallScript = Join-Path $RepoRoot 'scripts\Uninstall-EnterpriseSI.ps1'
 }
 
 Describe 'Uninstall - Script existence' {
@@ -38,9 +38,26 @@ Describe 'Uninstall - Script existence' {
         $content | Should -Match 'PreserveProgramData|RemoveProgramData'
     }
 
-    It 'Uninstall only removes EnterpriseAI- prefixed firewall rules' {
+    It 'Uninstall only removes EnterpriseSI- prefixed firewall rules' {
         $content = Get-Content $UninstallScript -Raw
         # Should reference firewall rule prefix
-        $content | Should -Match 'EnterpriseAI-'
+        $content | Should -Match 'EnterpriseSI-'
+    }
+
+    It 'Uninstall requires explicit RemoveDistro opt-in' {
+        $content = Get-Content $UninstallScript -Raw
+        $content | Should -Match 'RemoveDistro'
+        $content | Should -Match 'Preserving WSL distro by default'
+    }
+}
+
+
+Describe 'Uninstall - WSLC request ordering' {
+    It 'requests optional distro removal before stopping the named-pipe service' {
+        $content = Get-Content -LiteralPath $UninstallScript -Raw
+        $removeDistro = $content.IndexOf("-request remove-distro")
+        $stopBroker = $content.IndexOf("Action = 'Stop runtime service'")
+        $removeDistro | Should -BeGreaterThan -1
+        $stopBroker | Should -BeGreaterThan $removeDistro
     }
 }

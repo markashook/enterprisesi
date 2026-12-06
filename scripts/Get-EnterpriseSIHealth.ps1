@@ -1,0 +1,1072 @@
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+[CmdletBinding()]
+param(
+    [Parameter()]
+    [string]$ConfigPath
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$script:ScriptName = [System.IO.Path]::GetFileName($PSCommandPath)
+$script:LogPath = $null
+$script:ExitCodes = [ordered]@{
+    Success              = 0
+    Failure              = 1
+    InvalidArguments     = 2
+    NotElevated          = 3
+    UnsupportedOS        = 4
+    DependencyFailed     = 5
+    ServiceAccountFailed = 6
+    AclFailed            = 7
+    ServiceFailed        = 8
+    FirewallFailed       = 9
+    ValidationFailed     = 10
+    ApiGatewayAuthFailed    = 11
+    EndpointBindingFailed= 12
+    UninstallPartial     = 13
+}
+
+function Import-ESIModules {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string[]]$Name
+    )
+
+    foreach ($moduleName in $Name) {
+        $modulePath = Join-Path -Path $PSScriptRoot -ChildPath (Join-Path -Path 'modules' -ChildPath ($moduleName + '.psm1'))
+        if (Test-Path -LiteralPath $modulePath) {
+            Import-Module -Name $modulePath -Force -ErrorAction Stop
+        }
+        else {
+            Write-Verbose ('Module not found at expected path: {0}' -f $modulePath)
+        }
+    }
+}
+
+function Initialize-ESILogging {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$LogPath
+    )
+
+    $logDirectory = Split-Path -Path $LogPath -Parent
+    if (-not (Test-Path -LiteralPath $logDirectory)) {
+        New-Item -Path $logDirectory -ItemType Directory -Force | Out-Null
+    }
+
+    if (-not (Test-Path -LiteralPath $LogPath)) {
+        New-Item -Path $LogPath -ItemType File -Force | Out-Null
+    }
+
+    $script:LogPath = $LogPath
+}
+
+function Write-ESIScriptLog {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Message,
+
+        [Parameter()]
+        [ValidateSet('DEBUG', 'INFO', 'WARN', 'ERROR')]
+        [string]$Level = 'INFO',
+
+        [Parameter()]
+        [hashtable]$Data
+    )
+
+    $writer = Get-Command -Name Write-ESILog -ErrorAction SilentlyContinue
+    if ($writer) {
+        $parameters = @{}
+        if ($writer.Parameters.ContainsKey('Message')) { $parameters['Message'] = $Message }
+        elseif ($writer.Parameters.ContainsKey('Text')) { $parameters['Text'] = $Message }
+
+        if ($writer.Parameters.ContainsKey('Level')) { $parameters['Level'] = $Level }
+        if ($writer.Parameters.ContainsKey('Severity')) { $parameters['Severity'] = $Level }
+        if ($writer.Parameters.ContainsKey('Component')) { $parameters['Component'] = $script:ScriptName }
+        if ($writer.Parameters.ContainsKey('Path') -and $script:LogPath) { $parameters['Path'] = $script:LogPath }
+        if ($writer.Parameters.ContainsKey('LogPath') -and $script:LogPath) { $parameters['LogPath'] = $script:LogPath }
+        if ($writer.Parameters.ContainsKey('Data') -and $Data) { $parameters['Data'] = $Data }
+        if ($writer.Parameters.ContainsKey('Metadata') -and $Data) { $parameters['Metadata'] = $Data }
+
+        try {
+            & $writer @parameters
+            return
+        }
+        catch {
+            Write-Verbose ('Write-ESILog failed, using local fallback. {0}' -f $_.Exception.Message)
+        }
+    }
+
+    $entry = [ordered]@{
+        Timestamp = (Get-Date).ToString('o')
+        Level     = $Level
+        Component = $script:ScriptName
+        Message   = $Message
+        Data      = $Data
+    }
+
+    if ($script:LogPath) {
+        Add-Content -Path $script:LogPath -Value ($entry | ConvertTo-Json -Depth 8 -Compress)
+    }
+
+    switch ($Level) {
+        'ERROR' { Write-Verbose $Message }
+        'WARN'  { Write-Verbose $Message }
+        default { Write-Verbose $Message }
+    }
+}
+
+function Exit-ESIScript {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [int]$Code,
+
+        [Parameter()]
+        [string]$Message,
+
+        [Parameter()]
+        [ValidateSet('INFO', 'WARN', 'ERROR')]
+        [string]$Level = 'INFO'
+    )
+
+    if ($Message) {
+        Write-ESIScriptLog -Message $Message -Level $Level
+    }
+
+    exit $Code
+}
+
+function Test-ESIIsAdministrator {
+    [CmdletBinding()]
+    param()
+
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Assert-ESIElevation {
+    [CmdletBinding()]
+    param()
+
+    if (-not (Test-ESIIsAdministrator)) {
+        Exit-ESIScript -Code $script:ExitCodes.NotElevated -Message 'Script must be run with administrative privileges.' -Level 'ERROR'
+    }
+}
+
+function Test-ESIWindowsSupported {
+    [CmdletBinding()]
+    param()
+
+    if ($env:OS -ne 'Windows_NT') {
+        return $false
+    }
+
+    $minimum = [version]'10.0.17763'
+    $current = [Environment]::OSVersion.Version
+    return ($current -ge $minimum)
+}
+
+function Get-ESIPackageRoot {
+    [CmdletBinding()]
+    param()
+
+    return (Split-Path -Path $PSScriptRoot -Parent)
+}
+
+function Get-ESIPackageVersion {
+    [CmdletBinding()]
+    param()
+
+    $versionPath = Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'VERSION'
+    if (Test-Path -LiteralPath $versionPath) {
+        return (Get-Content -Path $versionPath -ErrorAction Stop | Select-Object -First 1).Trim()
+    }
+
+    return '0.0.0'
+}
+
+function Get-ESIDefaultConfigPath {
+    [CmdletBinding()]
+    param()
+
+    $programDataPath = 'C:\ProgramData\EnterpriseSI\Config\enterprisesi.package.json'
+    if (Test-Path -LiteralPath $programDataPath) {
+        return $programDataPath
+    }
+
+    return (Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'config\enterprisesi.package.json')
+}
+
+function Read-ESIConfigFile {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ConfigPath,
+
+        [Parameter()]
+        [switch]$SkipRuntimeChecks
+    )
+
+    if (-not (Test-Path -LiteralPath $ConfigPath)) {
+        throw 'Configuration file not found.'
+    }
+
+    $raw = Get-Content -Path $ConfigPath -Raw -ErrorAction Stop
+    $configObject = $raw | ConvertFrom-Json -ErrorAction Stop
+
+    $defaults = [ordered]@{
+        PackageShortName                = 'EnterpriseSI'
+        InstallRoot                     = 'C:\Program Files\EnterpriseSI'
+        ProgramDataRoot                 = 'C:\ProgramData\EnterpriseSI'
+        ServiceAccountName              = 'svc_EnterpriseSI'
+        RuntimeServiceName              = 'EnterpriseSI-Manager'
+        RuntimePipeName                 = 'EnterpriseSI-Manager'
+        RuntimeHTTPPort                 = 4100
+        WslDistroName                   = 'EnterpriseSI'
+        WSLCNetworkName                 = 'EnterpriseSI'
+        RuntimeAuthorizedGroup          = 'EnterpriseSI-Manager-Users'
+        InferenceRuntimeContainerName          = 'EnterpriseSI-InferenceRuntime'
+        ApiGatewayContainerName              = 'EnterpriseSI-ApiGateway'
+        RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
+        FirewallRulePrefix              = 'EnterpriseSI-'
+        RequireApiGatewayApiKey            = $true
+        InferenceRuntimeEndpoint               = 'http://EnterpriseSI-InferenceRuntime:1234'
+        ApiGatewayEndpoint                 = 'http://127.0.0.1:4000'
+        RuntimeModelPullsEnabled        = $false
+    }
+
+    foreach ($key in $defaults.Keys) {
+        if (-not ($configObject.PSObject.Properties.Name -contains $key) -or $null -eq $configObject.$key -or ($configObject.$key -is [string] -and [string]::IsNullOrWhiteSpace($configObject.$key))) {
+            $configObject | Add-Member -MemberType NoteProperty -Name $key -Value $defaults[$key] -Force
+        }
+    }
+
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'InferenceRuntimeContainerName', 'ApiGatewayContainerName', 'InferenceRuntimeEndpoint', 'ApiGatewayEndpoint'
+    foreach ($requiredProperty in $requiredProperties) {
+        if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
+            throw ('Configuration property is required: {0}' -f $requiredProperty)
+        }
+    }
+
+    if ($configObject.InferenceRuntimeContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
+        $configObject.InferenceRuntimeEndpoint -ne "http://$($configObject.InferenceRuntimeContainerName):1234") {
+        throw 'InferenceRuntimeEndpoint must use the internal WSLC container address on port 1234.'
+    }
+    $null = Get-ESIApiGatewayPort -Endpoint $configObject.ApiGatewayEndpoint
+
+    if (-not $SkipRuntimeChecks -and $configObject.RuntimeModelPullsEnabled -ne $false) {
+        throw 'RuntimeModelPullsEnabled must be false. Deliver approved models offline.'
+    }
+
+    return $configObject
+}
+
+function Ensure-ESIDirectory {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        New-Item -Path $Path -ItemType Directory -Force | Out-Null
+    }
+}
+
+function Test-ESIDirectoryHasPayload {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Path
+    )
+
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return $false
+    }
+
+    $items = Get-ChildItem -Path $Path -Force -Recurse -ErrorAction SilentlyContinue | Where-Object {
+        -not $_.PSIsContainer -and $_.Name -ne '.gitkeep'
+    }
+
+    return [bool]($items | Select-Object -First 1)
+}
+
+function Copy-ESIVendorPayload {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Source,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Destination
+    )
+
+    if (-not (Test-ESIDirectoryHasPayload -Path $Source)) {
+        Write-ESIScriptLog -Message ('Skipping empty vendor directory: {0}' -f $Source) -Level 'INFO'
+        return
+    }
+
+    Ensure-ESIDirectory -Path $Destination
+    Copy-Item -Path (Join-Path -Path $Source -ChildPath '*') -Destination $Destination -Recurse -Force
+}
+
+function Test-ESIPackageIntegrity {
+    [CmdletBinding()]
+    param()
+
+    $manifestPath = Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'manifest\hashes.sha256'
+    if (-not (Test-Path -LiteralPath $manifestPath)) {
+        Write-ESIScriptLog -Message 'hashes.sha256 not found; skipping package integrity verification.' -Level 'WARN'
+        return $true
+    }
+
+    $lines = Get-Content -Path $manifestPath -ErrorAction Stop | Where-Object {
+        -not [string]::IsNullOrWhiteSpace($_) -and -not $_.TrimStart().StartsWith('#')
+    }
+
+    if (-not $lines) {
+        Write-ESIScriptLog -Message 'hashes.sha256 is empty; skipping package integrity verification.' -Level 'WARN'
+        return $true
+    }
+
+    $packageRoot = Get-ESIPackageRoot
+    $validatedAny = $false
+    foreach ($line in $lines) {
+        if ($line -match 'PLACEHOLDER') {
+            continue
+        }
+
+        $parts = $line -split '\s{2,}', 2
+        if ($parts.Count -lt 2) {
+            continue
+        }
+
+        $expectedHash = $parts[0].Trim().ToUpperInvariant()
+        $relativeName = $parts[1].Trim()
+        $matches = Get-ChildItem -Path $packageRoot -Recurse -File -Filter $relativeName -ErrorAction SilentlyContinue
+        if (-not $matches) {
+            Write-ESIScriptLog -Message ('Hash entry file not present in expanded package payload: {0}' -f $relativeName) -Level 'WARN'
+            continue
+        }
+
+        foreach ($match in $matches) {
+            $validatedAny = $true
+            $actualHash = (Get-FileHash -Path $match.FullName -Algorithm SHA256).Hash.ToUpperInvariant()
+            if ($actualHash -ne $expectedHash) {
+                Write-ESIScriptLog -Message ('Hash mismatch for {0}' -f $match.FullName) -Level 'ERROR'
+                return $false
+            }
+        }
+    }
+
+    if (-not $validatedAny) {
+        Write-ESIScriptLog -Message 'No concrete hash entries were validated; continuing with warning.' -Level 'WARN'
+    }
+    else {
+        Write-ESIScriptLog -Message 'Package integrity verification completed.' -Level 'INFO'
+    }
+
+    return $true
+}
+
+function Get-ESIPlainTextFromSecureString {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [Security.SecureString]$SecureString
+    )
+
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureString)
+    try {
+        return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+    }
+    finally {
+        if ($bstr -ne [IntPtr]::Zero) {
+            [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+    }
+}
+
+function Invoke-ESIExternalCommand {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$FilePath,
+
+        [Parameter()]
+        [string[]]$ArgumentList,
+
+        [Parameter()]
+        [switch]$AllowFailure
+    )
+
+    $output = & $FilePath @ArgumentList 2>&1
+    $exitCode = $LASTEXITCODE
+    if (-not $AllowFailure -and $exitCode -ne 0) {
+        $message = if ($output) { ($output | Out-String).Trim() } else { 'Command failed.' }
+        throw ('{0} exited with code {1}: {2}' -f $FilePath, $exitCode, $message)
+    }
+
+    return ,$output
+}
+
+function Get-ESILocalAccountName {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    return ('{0}\{1}' -f $env:COMPUTERNAME, $Name)
+}
+
+function Test-ESILocalUserExists {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    $getLocalUser = Get-Command -Name Get-LocalUser -ErrorAction SilentlyContinue
+    if ($getLocalUser) {
+        return [bool](Get-LocalUser -Name $Name -ErrorAction SilentlyContinue)
+    }
+
+    try {
+        $null = [ADSI]('WinNT://{0}/{1},user' -f $env:COMPUTERNAME, $Name)
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+function Grant-ESILogOnAsServiceRight {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$AccountName,
+
+        [Parameter(Mandatory = $true)]
+        [string]$ProgramDataRoot
+    )
+
+    $statePath = Join-Path -Path $ProgramDataRoot -ChildPath 'State\SecEdit'
+    Ensure-ESIDirectory -Path $statePath
+
+    $exportPath = Join-Path -Path $statePath -ChildPath 'user-rights-export.inf'
+    $importPath = Join-Path -Path $statePath -ChildPath 'user-rights-import.inf'
+    $databasePath = Join-Path -Path $statePath -ChildPath 'user-rights.sdb'
+
+    Invoke-ESIExternalCommand -FilePath 'secedit.exe' -ArgumentList @('/export', '/cfg', $exportPath, '/areas', 'USER_RIGHTS') | Out-Null
+
+    $sid = ([System.Security.Principal.NTAccount]$AccountName).Translate([System.Security.Principal.SecurityIdentifier]).Value
+    $sidEntry = '*' + $sid
+    $content = Get-Content -Path $exportPath -ErrorAction Stop
+    $updated = $false
+    $outputLines = New-Object System.Collections.Generic.List[string]
+
+    foreach ($line in $content) {
+        if ($line -match '^SeServiceLogonRight\s*=') {
+            $existing = @()
+            $parts = ($line -split '=', 2)[1].Trim()
+            if (-not [string]::IsNullOrWhiteSpace($parts)) {
+                $existing = $parts -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+            }
+            if ($existing -notcontains $sidEntry) {
+                $existing += $sidEntry
+            }
+            $outputLines.Add('SeServiceLogonRight = ' + ($existing -join ','))
+            $updated = $true
+        }
+        else {
+            $outputLines.Add($line)
+        }
+    }
+
+    if (-not $updated) {
+        $outputLines.Add('SeServiceLogonRight = ' + $sidEntry)
+    }
+
+    Set-Content -Path $importPath -Value $outputLines -Encoding Unicode
+    Invoke-ESIExternalCommand -FilePath 'secedit.exe' -ArgumentList @('/configure', '/db', $databasePath, '/cfg', $importPath, '/areas', 'USER_RIGHTS') | Out-Null
+}
+
+function Ensure-ESIServiceAccount {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name,
+
+        [Parameter()]
+        [Security.SecureString]$Password,
+
+        [Parameter(Mandatory = $true)]
+        [string]$ProgramDataRoot,
+
+        [Parameter()]
+        [switch]$RepairOnly
+    )
+
+    $exists = Test-ESILocalUserExists -Name $Name
+    $plainPassword = $null
+    if ($Password) {
+        $plainPassword = Get-ESIPlainTextFromSecureString -SecureString $Password
+    }
+
+    try {
+        if (-not $exists) {
+            if ($RepairOnly) {
+                throw 'Service account is missing.'
+            }
+            if (-not $Password) {
+                throw 'Service account password is required to create a new account.'
+            }
+
+            $newLocalUser = Get-Command -Name New-LocalUser -ErrorAction SilentlyContinue
+            if ($newLocalUser) {
+                New-LocalUser -Name $Name -Password $Password -AccountNeverExpires -PasswordNeverExpires -UserMayNotChangePassword -Description 'EnterpriseSI service account' | Out-Null
+            }
+            else {
+                Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, $plainPassword, '/add', '/expires:never', '/passwordchg:no') | Out-Null
+            }
+        }
+        elseif ($Password) {
+            $setLocalUser = Get-Command -Name Set-LocalUser -ErrorAction SilentlyContinue
+            if ($setLocalUser) {
+                Set-LocalUser -Name $Name -Password $Password | Out-Null
+            }
+        }
+
+        $enableLocalUser = Get-Command -Name Enable-LocalUser -ErrorAction SilentlyContinue
+        if ($enableLocalUser) {
+            Enable-LocalUser -Name $Name -ErrorAction SilentlyContinue
+        }
+        else {
+            Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/active:yes') -AllowFailure | Out-Null
+        }
+
+        Grant-ESILogOnAsServiceRight -AccountName (Get-ESILocalAccountName -Name $Name) -ProgramDataRoot $ProgramDataRoot
+    }
+    finally {
+        $plainPassword = $null
+    }
+}
+
+function Disable-ESIServiceAccount {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    if (-not (Test-ESILocalUserExists -Name $Name)) {
+        return
+    }
+
+    $disableLocalUser = Get-Command -Name Disable-LocalUser -ErrorAction SilentlyContinue
+    if ($disableLocalUser) {
+        Disable-LocalUser -Name $Name -ErrorAction SilentlyContinue
+    }
+    else {
+        Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/active:no') -AllowFailure | Out-Null
+    }
+}
+
+function Remove-ESIServiceAccountInternal {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    if (-not (Test-ESILocalUserExists -Name $Name)) {
+        return
+    }
+
+    $removeLocalUser = Get-Command -Name Remove-LocalUser -ErrorAction SilentlyContinue
+    if ($removeLocalUser) {
+        Remove-LocalUser -Name $Name -ErrorAction Stop
+    }
+    else {
+        Invoke-ESIExternalCommand -FilePath 'net.exe' -ArgumentList @('user', $Name, '/delete') | Out-Null
+    }
+}
+
+function Set-ESIAcls {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config
+    )
+
+    $serviceAccount = Get-ESILocalAccountName -Name $Config.ServiceAccountName
+    $grantSpecs = @(
+        @{ Path = $Config.InstallRoot; Args = @('/inheritance:e', '/grant:r', 'Administrators:(OI)(CI)(F)', 'SYSTEM:(OI)(CI)(F)', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
+        @{ Path = $Config.ProgramDataRoot; Args = @('/inheritance:e', '/grant:r', 'Administrators:(OI)(CI)(F)', 'SYSTEM:(OI)(CI)(F)', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Config'); Args = @('/grant:r', ('{0}:(OI)(CI)(R)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Secrets'); Args = @('/grant:r', ('{0}:(OI)(CI)(R)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Models'); Args = @('/grant:r', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Logs'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'ApiGateway'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'State'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Validation'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) }
+    )
+
+    foreach ($grantSpec in $grantSpecs) {
+        if (Test-Path -LiteralPath $grantSpec.Path) {
+            Invoke-ESIExternalCommand -FilePath 'icacls.exe' -ArgumentList @($grantSpec.Path) + $grantSpec.Args | Out-Null
+        }
+    }
+}
+
+function Get-ESIApiGatewaySecretPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config
+    )
+
+    return (Get-ESIApiGatewayKeyPath -ProgramDataRoot $Config.ProgramDataRoot)
+}
+
+function Set-ESIApiGatewayApiKeySecret {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config,
+
+        [Parameter()]
+        [Security.SecureString]$ApiGatewayApiKey
+    )
+
+    $secretPath = Get-ESIApiGatewayKeyPath -ProgramDataRoot $Config.ProgramDataRoot -ForWrite:([bool]$ApiGatewayApiKey)
+    Ensure-ESIDirectory -Path (Split-Path -Path $secretPath -Parent)
+
+    if ($ApiGatewayApiKey) {
+        $plainText = Get-ESIPlainTextFromSecureString -SecureString $ApiGatewayApiKey
+        try {
+            Set-Content -Path $secretPath -Value $plainText -Encoding ASCII -NoNewline -Force
+            Write-ESIScriptLog -Message 'API Gateway key secret written to protected secrets path.' -Level 'INFO'
+        }
+        finally {
+            $plainText = $null
+        }
+    }
+
+    if ($Config.RequireApiGatewayApiKey -and -not (Test-Path -LiteralPath $secretPath)) {
+        throw 'API Gateway key is required but was not provided and no existing secret is present.'
+    }
+
+    if (Test-Path -LiteralPath $secretPath) {
+        Invoke-ESIExternalCommand -FilePath 'icacls.exe' -ArgumentList @($secretPath, '/inheritance:r', '/grant:r', 'Administrators:F', 'SYSTEM:F', ((Get-ESILocalAccountName -Name $Config.ServiceAccountName) + ':R')) | Out-Null
+    }
+}
+
+function Get-ESINssmPath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config
+    )
+
+    $matches = Get-ChildItem -Path (Join-Path -Path $Config.InstallRoot -ChildPath 'service-wrapper') -Filter 'nssm.exe' -Recurse -File -ErrorAction SilentlyContinue
+    if ($matches) {
+        return ($matches | Select-Object -First 1).FullName
+    }
+
+    return $null
+}
+
+function Get-ESIPythonExecutablePath {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config
+    )
+
+    $matches = Get-ChildItem -Path (Join-Path -Path $Config.InstallRoot -ChildPath 'python') -Filter 'python.exe' -Recurse -File -ErrorAction SilentlyContinue
+    if ($matches) {
+        return ($matches | Select-Object -First 1).FullName
+    }
+
+    throw 'Unable to locate python.exe in install root.'
+}
+
+function Test-ESIServiceExists {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    return [bool](Get-Service -Name $Name -ErrorAction SilentlyContinue)
+}
+
+function Ensure-ESIWindowsService {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Name,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Executable,
+
+        [Parameter()]
+        [string]$Arguments,
+
+        [Parameter(Mandatory = $true)]
+        [string]$WorkingDirectory,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Description,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StdOutLog,
+
+        [Parameter(Mandatory = $true)]
+        [string]$StdErrLog,
+
+        [Parameter()]
+        [hashtable]$Environment,
+
+        [Parameter()]
+        [Security.SecureString]$Password
+    )
+
+    Ensure-ESIDirectory -Path (Split-Path -Path $StdOutLog -Parent)
+    Ensure-ESIDirectory -Path (Split-Path -Path $StdErrLog -Parent)
+
+    $nssmPath = Get-ESINssmPath -Config $Config
+    $accountName = '.\' + $Config.ServiceAccountName
+    $plainPassword = if ($Password) { Get-ESIPlainTextFromSecureString -SecureString $Password } else { $null }
+    $serviceExists = Test-ESIServiceExists -Name $Name
+
+    try {
+        if (-not $serviceExists -and -not $plainPassword) {
+            throw 'Service account password is required to create a missing service.'
+        }
+
+        if ($nssmPath) {
+            if (-not $serviceExists) {
+                Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('install', $Name, $Executable, $Arguments) | Out-Null
+            }
+
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppDirectory', $WorkingDirectory) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'Description', $Description) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'Start', 'SERVICE_AUTO_START') | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppStdout', $StdOutLog) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppStderr', $StdErrLog) | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppRotateFiles', '1') | Out-Null
+            Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'AppRotateOnline', '1') | Out-Null
+            if ($plainPassword) {
+                Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('set', $Name, 'ObjectName', $accountName, $plainPassword) | Out-Null
+            }
+            if ($Environment -and $Environment.Count -gt 0) {
+                $pairs = @()
+                foreach ($key in $Environment.Keys) {
+                    $pairs += ('{0}={1}' -f $key, $Environment[$key])
+                }
+                Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList (@('set', $Name, 'AppEnvironmentExtra') + $pairs) | Out-Null
+            }
+        }
+        else {
+            $binPath = '"{0}" {1}' -f $Executable, $Arguments
+            if (-not (Test-ESIServiceExists -Name $Name)) {
+                Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('create', $Name, 'binPath=', $binPath, 'start=', 'auto', 'obj=', $accountName, 'password=', $plainPassword) | Out-Null
+            }
+            else {
+                Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('config', $Name, 'binPath=', $binPath, 'start=', 'auto', 'obj=', $accountName, 'password=', $plainPassword) | Out-Null
+            }
+            Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('description', $Name, $Description) | Out-Null
+            Write-ESIScriptLog -Message ('NSSM was not found; environment customization for service {0} may be limited.' -f $Name) -Level 'WARN'
+        }
+    }
+    finally {
+        $plainPassword = $null
+    }
+}
+
+function Set-ESIServiceRecovery {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('failure', $Name, 'reset=', '86400', 'actions=', 'restart/60000/restart/60000/restart/60000') | Out-Null
+    Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('failureflag', $Name, '1') | Out-Null
+}
+
+function Start-ESIServiceSafe {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    $service = Get-Service -Name $Name -ErrorAction Stop
+    if ($service.Status -ne 'Running') {
+        Start-Service -Name $Name -ErrorAction Stop
+        $service.WaitForStatus('Running', [TimeSpan]::FromMinutes(2))
+    }
+}
+
+function Stop-ESIServiceSafe {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    $service = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($service -and $service.Status -ne 'Stopped') {
+        Stop-Service -Name $Name -Force -ErrorAction Stop
+        $service.WaitForStatus('Stopped', [TimeSpan]::FromMinutes(2))
+    }
+}
+
+function Remove-ESIWindowsService {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Name
+    )
+
+    if (-not (Test-ESIServiceExists -Name $Name)) {
+        return
+    }
+
+    $nssmPath = Get-ESINssmPath -Config $Config
+    if ($nssmPath) {
+        Invoke-ESIExternalCommand -FilePath $nssmPath -ArgumentList @('remove', $Name, 'confirm') -AllowFailure | Out-Null
+    }
+    else {
+        Invoke-ESIExternalCommand -FilePath 'sc.exe' -ArgumentList @('delete', $Name) -AllowFailure | Out-Null
+    }
+}
+
+function Set-ESIFirewallRules {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config
+    )
+
+    $policyPath = Join-Path -Path (Get-ESIPackageRoot) -ChildPath 'config\firewall.policy.json'
+    if (-not (Test-Path -LiteralPath $policyPath)) {
+        throw 'Firewall policy file not found.'
+    }
+
+    $policy = Get-Content -Path $policyPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $gatewayPort = Get-ESIApiGatewayPort -Endpoint $Config.ApiGatewayEndpoint
+    foreach ($rule in $policy.Rules) {
+        $existing = Get-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue
+        if ($existing) {
+            Remove-NetFirewallRule -Name $rule.Name -ErrorAction Stop | Out-Null
+        }
+
+        $parameters = @{
+            Name        = $rule.Name
+            DisplayName = $rule.Name
+            Description = $rule.Description
+            Direction   = $rule.Direction
+            Action      = $rule.Action
+            Enabled     = 'True'
+            Profile     = 'Any'
+            Protocol    = $rule.Protocol
+        }
+        if ($rule.PSObject.Properties.Name -contains 'LocalPort') {
+            $parameters['LocalPort'] = if ($rule.Name -like '*-ApiGateway-Inbound-*') { [string]$gatewayPort } else { [string]$rule.LocalPort }
+        }
+        if ($rule.PSObject.Properties.Name -contains 'RemotePort') { $parameters['RemotePort'] = [string]$rule.RemotePort }
+        if ($rule.PSObject.Properties.Name -contains 'RemoteAddress') { $parameters['RemoteAddress'] = [string]$rule.RemoteAddress }
+        New-NetFirewallRule @parameters | Out-Null
+    }
+}
+
+function Remove-ESIFirewallRulesByPrefix {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Prefix
+    )
+
+    Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object { $_.Name -like ($Prefix + '*') } | Remove-NetFirewallRule -ErrorAction SilentlyContinue | Out-Null
+}
+
+function Write-ESIRegistryState {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config,
+
+        [Parameter(Mandatory = $true)]
+        [string]$ConfigPath
+    )
+
+    if (-not (Test-Path -LiteralPath $Config.RegistryKey)) {
+        New-Item -Path $Config.RegistryKey -Force | Out-Null
+    }
+
+    $values = [ordered]@{
+        PackageVersion      = Get-ESIPackageVersion
+        InstallRoot         = $Config.InstallRoot
+        ProgramDataRoot     = $Config.ProgramDataRoot
+        ServiceAccountName  = $Config.ServiceAccountName
+        InferenceRuntimeContainerName = $Config.InferenceRuntimeContainerName
+        ApiGatewayContainerName  = $Config.ApiGatewayContainerName
+        ConfigPath          = $ConfigPath
+        InstalledOnUtc      = (Get-Date).ToUniversalTime().ToString('o')
+    }
+
+    foreach ($key in $values.Keys) {
+        New-ItemProperty -Path $Config.RegistryKey -Name $key -Value $values[$key] -PropertyType String -Force | Out-Null
+    }
+}
+
+function Remove-ESIRegistryState {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [pscustomobject]$Config
+    )
+
+    if (Test-Path -LiteralPath $Config.RegistryKey) {
+        Remove-Item -Path $Config.RegistryKey -Recurse -Force
+    }
+}
+
+function Invoke-ESIHttpProbe {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Uri,
+
+        [Parameter()]
+        [hashtable]$Headers,
+
+        [Parameter()]
+        [ValidateSet('Get', 'Post')]
+        [string]$Method = 'Get'
+    )
+
+    try {
+        $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $Headers -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop
+        return [pscustomobject]@{
+            StatusCode = [int]$response.StatusCode
+            Content    = $response.Content
+            Success    = $true
+        }
+    }
+    catch {
+        $statusCode = $null
+        $content = $null
+        if ($_.Exception.Response) {
+            try { $statusCode = [int]$_.Exception.Response.StatusCode } catch {}
+            try {
+                $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+                $content = $reader.ReadToEnd()
+                $reader.Dispose()
+            }
+            catch {}
+        }
+
+        return [pscustomobject]@{
+            StatusCode = $statusCode
+            Content    = $content
+            Success    = $false
+            Error      = $_.Exception.Message
+        }
+    }
+}
+
+Import-ESIModules -Name @(
+    'EnterpriseSI.Logging',
+    'EnterpriseSI.Config',
+    'EnterpriseSI.Validation'
+)
+
+if (-not $PSBoundParameters.ContainsKey('ConfigPath') -or [string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath = Get-ESIDefaultConfigPath
+}
+
+try {
+    Assert-ESIElevation
+
+    try {
+        $config = Read-ESIConfigFile -ConfigPath $ConfigPath
+    }
+    catch {
+        Write-Error ('Configuration validation failed: {0}' -f $_.Exception.Message)
+        exit $script:ExitCodes.InvalidArguments
+    }
+
+    Initialize-ESILogging -LogPath (Join-Path -Path $config.ProgramDataRoot -ChildPath 'Logs\Repair\health.log')
+
+    $checks = New-Object System.Collections.Generic.List[object]
+
+    $runtimeService = Get-Service -Name $config.RuntimeServiceName -ErrorAction SilentlyContinue
+    $checks.Add([pscustomobject]@{
+        Name    = $config.RuntimeServiceName + 'Running'
+        Status  = if ($runtimeService -and $runtimeService.Status -eq 'Running') { 'Healthy' } else { 'Degraded' }
+        Details = if ($runtimeService) { $runtimeService.Status.ToString() } else { 'Missing' }
+    })
+
+    $runtime = Get-ESIManagedRuntimeCheck -Config $config
+    $checks.Add([pscustomobject]@{
+        Name    = $runtime.Name
+        Status  = if ($runtime.Status -eq 'PASS') { 'Healthy' } else { 'Degraded' }
+        Details = $runtime.Details
+    })
+
+    $litePing = Invoke-ESIHttpProbe -Uri ($config.ApiGatewayEndpoint.TrimEnd('/') + '/v1/models')
+    $checks.Add([pscustomobject]@{
+        Name    = 'ApiGatewayEndpointResponse'
+        Status  = if ($litePing.StatusCode -in @(200, 401)) { 'Healthy' } else { 'Degraded' }
+        Details = 'HTTP ' + $litePing.StatusCode
+    })
+
+    $liteUnauth = Invoke-ESIHttpProbe -Uri ($config.ApiGatewayEndpoint.TrimEnd('/') + '/v1/models')
+    $checks.Add([pscustomobject]@{
+        Name    = 'ApiGatewayRejectsUnauthenticated'
+        Status  = if ($liteUnauth.StatusCode -eq 401) { 'Healthy' } else { 'Degraded' }
+        Details = 'HTTP ' + $liteUnauth.StatusCode
+    })
+
+    $overall = if ($checks | Where-Object { $_.Status -ne 'Healthy' }) { 'Degraded' } else { 'Healthy' }
+    $output = [pscustomobject]@{
+        Timestamp     = (Get-Date).ToString('o')
+        OverallStatus = $overall
+        Checks        = $checks
+    }
+
+    Write-Output $output
+    if ($overall -eq 'Healthy') {
+        exit $script:ExitCodes.Success
+    }
+
+    exit $script:ExitCodes.ValidationFailed
+}
+catch {
+    if ($script:LogPath) {
+        Write-ESIScriptLog -Message ('Unhandled health check error: {0}' -f $_.Exception.Message) -Level 'ERROR'
+    }
+    else {
+        Write-Error $_.Exception.Message
+    }
+    exit $script:ExitCodes.Failure
+}

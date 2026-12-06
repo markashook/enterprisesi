@@ -1,44 +1,11 @@
-# Repair Guide
+# Repair the managed WSLC package
 
-The repair operation restores a degraded installation to a known-good state without a full reinstall.
-
-## When to Repair
-
-- A service has stopped and cannot be restarted
-- Configuration files have been corrupted or modified
-- Filesystem ACLs have been changed
-- Firewall rules have been removed or modified
-- The service account has been modified or disabled
-
-## MECM/SCCM Repair Command
-
-```
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json
-```
-
-## Manual Repair
+Run repair from the extracted distribution in an elevated 64-bit PowerShell session. Use the files for the installed version. If wslc.exe is missing, rerun the [offline installer](install.md).
 
 ```powershell
-.\scripts\Repair-EnterpriseAI.ps1 -ConfigPath .\config\enterpriseai.package.json -Verbose
+.\scripts\Repair-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json -Verbose
 ```
 
-## What Repair Does
+Repair restores directories, permissions, the local service account and group, the managed runtime payload, and firewall rules. It preserves the installed device settings and approved list, then restarts [`EnterpriseSI-Manager`](../engineering/architecture.md#manager-service). For changes to the device setting, approved aliases, or model sidecars, follow the [startup configuration instructions](configuration.md). Recreating a missing runtime service requires the approved service-account password supplied as a SecureString. Repair preserves the WSL distro and [Model Store](../engineering/architecture.md#model-store).
 
-1. Validates arguments and reloads config
-2. Recreates any missing directories
-3. Restores filesystem ACLs to expected values
-4. Repairs the service account (creates if missing, fixes LSA rights)
-5. Restores service definitions if missing or incorrect
-6. Restores service recovery settings
-7. Re-renders Ollama and LiteLLM configuration from templates
-8. Restores any missing firewall rules
-9. Restarts services if not running
-10. Runs full validation
-
-## Repair Is Idempotent
-
-Repair is safe to run multiple times. Running repair on a healthy installation has no negative effect.
-
-## Log File
-
-Repair log: `C:\ProgramData\EnterpriseAI\Logs\Repair\repair.log`
+Check C:\ProgramData\EnterpriseSI\Logs\Repair\repair.log. Run [validation and health checks](troubleshooting.md) before returning the workstation to use.

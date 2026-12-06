@@ -49,29 +49,6 @@ jobs:
           }
           Write-Host "Version matches: $tagVersion"
 
-      - name: Validate no PLACEHOLDER values in lock file
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $content = Get-Content 'manifest\dependencies.lock.json' -Raw
-          if ($content -match '"PLACEHOLDER"') {
-            Write-Host "ERROR: dependencies.lock.json contains PLACEHOLDER values. Cannot create release."
-            exit 5
-          }
-          Write-Host "No PLACEHOLDER values found."
-
-      - name: Download and stage vendor dependencies
-        shell: powershell
-        run: |
-          & '.\packaging\New-DependencyBundle.ps1' -OutputPath '.'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Verify dependency hashes
-        shell: powershell
-        run: |
-          & '.\packaging\Verify-DependencyBundle.ps1'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Generate SBOM
         shell: powershell
         run: |
@@ -80,21 +57,20 @@ jobs:
       - name: Build package ZIP
         shell: powershell
         run: |
-          & '.\packaging\Build-Package.ps1' -RepoRoot '.' -OutputDir 'dist' -Version '${{ steps.version.outputs.version }}'
+          & '.\packaging\Build-Package.ps1' -Release -RepoRoot '.' -OutputDir 'dist' -Version '${{ steps.version.outputs.version }}'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Collect release files
         shell: powershell
         run: |
           $version = '${{ steps.version.outputs.version }}'
-          $zipName = "EnterpriseAI-LocalRuntimeGateway-$version-win-x64.zip"
+          $zipName = "EnterpriseSI-LocalRuntimeGateway-$version-win-x64.zip"
           $zipPath = "dist\$zipName"
           $checksumPath = "$zipPath.sha256"
 
           # Copy lockfile and SBOM to dist
           Copy-Item 'manifest\dependencies.lock.json' "dist\dependencies.lock.json"
           Copy-Item 'manifest\sbom.spdx.json' "dist\sbom.spdx.json"
-          Copy-Item 'manifest\hashes.sha256' "dist\hashes.sha256"
 
           Get-ChildItem dist | Format-Table -AutoSize
 
@@ -125,19 +101,6 @@ jobs:
           name: release-artifacts-${{ needs.build-package.outputs.version }}
           path: dist/
 
-      - name: Extract release notes from CHANGELOG
-        id: release_notes
-        run: |
-          VERSION="${{ needs.build-package.outputs.version }}"
-          # Extract the section for this version from CHANGELOG.md
-          NOTES=$(awk "/^## \[$VERSION\]/,/^## \[/" CHANGELOG.md | head -n -1 | tail -n +2 || echo "See CHANGELOG.md for details.")
-          if [ -z "$NOTES" ]; then
-            NOTES="See CHANGELOG.md for details."
-          fi
-          # Write to file to handle multiline
-          echo "$NOTES" > release-notes.txt
-          cat release-notes.txt
-
       - name: Create GitHub Release
         uses: actions/create-release@v1
         id: create_release
@@ -145,8 +108,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tag_name: ${{ github.ref_name }}
-          release_name: EnterpriseAI Local Runtime and Gateway v${{ needs.build-package.outputs.version }}
-          body_path: release-notes.txt
+          release_name: EnterpriseSI Local Runtime and Gateway v${{ needs.build-package.outputs.version }}
+          body: |
+            EnterpriseSI MECM package for the WSLC model gateway and inference runtime.
+            Release assets include the package ZIP, checksum, dependency lockfile, and SBOM.
           draft: false
           prerelease: false
 
@@ -156,8 +121,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: dist/EnterpriseAI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip
-          asset_name: EnterpriseAI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip
+          asset_path: dist/EnterpriseSI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip
+          asset_name: EnterpriseSI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip
           asset_content_type: application/zip
 
       - name: Attach checksum
@@ -166,8 +131,8 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: dist/EnterpriseAI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip.sha256
-          asset_name: EnterpriseAI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip.sha256
+          asset_path: dist/EnterpriseSI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip.sha256
+          asset_name: EnterpriseSI-LocalRuntimeGateway-${{ needs.build-package.outputs.version }}-win-x64.zip.sha256
           asset_content_type: text/plain
 
       - name: Attach lockfile

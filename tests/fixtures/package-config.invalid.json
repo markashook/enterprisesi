@@ -1,14 +1,13 @@
 {
-  "PackageName": "EnterpriseAI Local Runtime and Gateway",
-  "PackageShortName": "EnterpriseAI",
+  "PackageName": "EnterpriseSI Local Runtime and Gateway",
+  "PackageShortName": "EnterpriseSI",
   "InstallRoot": "",
-  "ProgramDataRoot": "C:\\ProgramData\\EnterpriseAI",
+  "ProgramDataRoot": "C:\\ProgramData\\EnterpriseSI",
   "ServiceAccountName": "",
-  "OllamaServiceName": "EnterpriseAI-Ollama",
-  "LiteLLMServiceName": "EnterpriseAI-LiteLLM",
-  "OllamaEndpoint": "http://0.0.0.0:11434",
-  "LiteLLMEndpoint": "http://0.0.0.0:4000",
+  "InferenceRuntimeContainerName": "EnterpriseSI-InferenceRuntime",
+  "ApiGatewayContainerName": "EnterpriseSI-ApiGateway",
+  "InferenceRuntimeEndpoint": "http://0.0.0.0:1234",
+  "ApiGatewayEndpoint": "http://0.0.0.0:4000",
   "RuntimeModelPullsEnabled": true,
-  "ApprovedModelRegistryUrl": "",
-  "RequireLiteLLMApiKey": false
+  "RequireApiGatewayApiKey": false
 }

@@ -1,52 +1,13 @@
-# EnterpriseAI Local Runtime and Gateway — Administrator Documentation
+# Managing the EnterpriseSI WSLC package
 
-## Overview
+The MECM package runs the [Inference Runtime](../engineering/architecture.md#inference-runtime) and [API Gateway](../engineering/architecture.md#api-gateway) in a dedicated WSLC environment supervised by the [Manager Service](../engineering/architecture.md#manager-service). The [API Gateway](../engineering/architecture.md#api-gateway) publishes the authenticated API on the configured loopback port, which defaults to `127.0.0.1:4000`. The [Inference Runtime](../engineering/architecture.md#inference-runtime) is accessible within the internal WSLC network.
 
-This directory contains administrator documentation for deploying and managing the EnterpriseAI Local Runtime and Gateway package on enterprise Windows workstations.
+| Task | Guide |
+| --- | --- |
+| Deploy through Configuration Manager | [MECM application notes](../../packaging/mecm/application-notes.md) |
+| Install, repair, or uninstall | [Install](install.md) · [Repair](repair.md) · [Uninstall](uninstall.md) |
+| Configure the package and model aliases | [Configuration](configuration.md) · [Model policy](model-policy.md) |
+| Check the deployment and investigate failures | [Troubleshooting](troubleshooting.md) |
+| Review trust boundaries and host controls | [Firewall](firewall.md) · [Threat model](threat-model.md) |
 
-## Contents
-
-| Document                        | Description                                           |
-|---------------------------------|-------------------------------------------------------|
-| [install.md](install.md)        | Installation guide                                    |
-| [repair.md](repair.md)          | Repair guide                                         |
-| [uninstall.md](uninstall.md)    | Uninstall guide                                      |
-| [configuration.md](configuration.md) | Configuration reference                         |
-| [firewall.md](firewall.md)      | Firewall behavior and limitations                    |
-| [model-policy.md](model-policy.md) | Model policy and approved models                  |
-| [troubleshooting.md](troubleshooting.md) | Troubleshooting guide                        |
-| [threat-model.md](threat-model.md) | Security threat model                             |
-
-## Architecture Summary
-
-```
-User AI Client (e.g., Continue.dev, Open WebUI)
-      |
-      | HTTP (OpenAI API) - requires API key
-      v
-LiteLLM  [http://127.0.0.1:4000]  [EnterpriseAI-LiteLLM service]
-      |
-      | HTTP (Ollama API) - internal only
-      v
-Ollama   [http://127.0.0.2:11434] [EnterpriseAI-Ollama service]
-      |
-      v
-Models  [C:\ProgramData\EnterpriseAI\Models]
-```
-
-Both services run under the local service account `svc_EnterpriseAI`. Users connect only to LiteLLM. Ollama is a protected backend service.
-
-## Quick Reference
-
-| Item                  | Value                                          |
-|-----------------------|------------------------------------------------|
-| LiteLLM Endpoint      | http://127.0.0.1:4000                          |
-| Ollama Endpoint       | http://127.0.0.2:11434 (backend only)          |
-| Install Root          | C:\Program Files\EnterpriseAI                  |
-| ProgramData Root      | C:\ProgramData\EnterpriseAI                    |
-| Service Account       | svc_EnterpriseAI                               |
-| Ollama Service        | EnterpriseAI-Ollama                            |
-| LiteLLM Service       | EnterpriseAI-LiteLLM                           |
-| Firewall Rule Prefix  | EnterpriseAI-                                  |
-| Registry Key          | HKLM:\Software\EnterpriseAI\LocalRuntimeGateway|
-| Install Log           | C:\ProgramData\EnterpriseAI\Logs\Install\install.log |
+Package files are under C:\Program Files\EnterpriseSI. Configuration, secrets, logs, and offline model content are under C:\ProgramData\EnterpriseSI by default.
