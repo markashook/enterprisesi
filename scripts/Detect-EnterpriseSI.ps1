@@ -32,9 +32,9 @@ try {
     $brokerPath = Join-Path $programDataRoot 'Config\runtime-broker.json'
     if (-not (Test-Path -LiteralPath $brokerPath -PathType Leaf)) { exit 1 }
     $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
-    if (-not $broker.PSObject.Properties['mistralrs_device_path'] -or
+    if (-not $broker.PSObject.Properties['inference_runtime_device_path'] -or
         -not $broker.PSObject.Properties['startup_script_path'] -or
-        -not (Test-Path -LiteralPath $broker.mistralrs_device_path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $broker.inference_runtime_device_path -PathType Leaf) -or
         -not (Test-Path -LiteralPath $broker.startup_script_path -PathType Leaf)) { exit 1 }
 
     Write-Output 'Installed'

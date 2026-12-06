@@ -1,6 +1,8 @@
 #Requires -Version 5.1
 Set-StrictMode -Version Latest
 
+Import-Module (Join-Path $PSScriptRoot 'EnterpriseSI.Config.psm1') -ErrorAction Stop
+
 function Import-ESIAclDependency {
     [CmdletBinding()]
     param()
@@ -30,18 +32,7 @@ function ConvertTo-ESISecretPlainText {
     }
 }
 
-function Get-ESISecretFilePath {
-    [CmdletBinding()]
-    param(
-        [Parameter()]
-        [ValidateNotNullOrEmpty()]
-        [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
-    )
-
-    return Join-Path -Path $ProgramDataRoot -ChildPath 'Secrets\litellm.key'
-}
-
-function Set-ESILiteLLMApiKey {
+function Set-ESIApiGatewayApiKey {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
@@ -57,7 +48,7 @@ function Set-ESILiteLLMApiKey {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    $secretPath = Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot
+    $secretPath = Get-ESIApiGatewayKeyPath -ProgramDataRoot $ProgramDataRoot -ForWrite
     $secretDirectory = Split-Path -Path $secretPath -Parent
     if (-not (Test-Path -LiteralPath $secretDirectory -PathType Container)) {
         New-Item -Path $secretDirectory -ItemType Directory -Force | Out-Null
@@ -75,7 +66,7 @@ function Set-ESILiteLLMApiKey {
     return $secretPath
 }
 
-function Get-ESILiteLLMApiKey {
+function Get-ESIApiGatewayApiKey {
     [CmdletBinding()]
     param(
         [Parameter()]
@@ -83,9 +74,9 @@ function Get-ESILiteLLMApiKey {
         [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
-    $secretPath = Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot
+    $secretPath = Get-ESIApiGatewayKeyPath -ProgramDataRoot $ProgramDataRoot
     if (-not (Test-Path -LiteralPath $secretPath -PathType Leaf)) {
-        throw ('LiteLLM API key file not found: {0}' -f $secretPath)
+        throw ('API Gateway key file not found: {0}' -f $secretPath)
     }
 
     $plainText = (Get-Content -LiteralPath $secretPath -Raw -ErrorAction Stop).Trim()
@@ -106,7 +97,7 @@ function Test-ESISecretExists {
         [string]$ProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
     )
 
-    return (Test-Path -LiteralPath (Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot) -PathType Leaf)
+    return (Test-Path -LiteralPath (Get-ESIApiGatewayKeyPath -ProgramDataRoot $ProgramDataRoot) -PathType Leaf)
 }
 
 function Test-ESISecretsAclRestricted {
@@ -121,7 +112,7 @@ function Test-ESISecretsAclRestricted {
         [string]$ServiceAccountName = 'svc_EnterpriseSI'
     )
 
-    $secretDirectory = Split-Path -Path (Get-ESISecretFilePath -ProgramDataRoot $ProgramDataRoot) -Parent
+    $secretDirectory = Split-Path -Path (Get-ESIApiGatewayKeyPath -ProgramDataRoot $ProgramDataRoot) -Parent
     if (-not (Test-Path -LiteralPath $secretDirectory -PathType Container)) {
         return $false
     }
@@ -138,4 +129,4 @@ function Test-ESISecretsAclRestricted {
     return ($serviceRules.Count -gt 0)
 }
 
-Export-ModuleMember -Function Set-ESILiteLLMApiKey, Get-ESILiteLLMApiKey, Test-ESISecretExists, Test-ESISecretsAclRestricted
+Export-ModuleMember -Function Set-ESIApiGatewayApiKey, Get-ESIApiGatewayApiKey, Test-ESISecretExists, Test-ESISecretsAclRestricted

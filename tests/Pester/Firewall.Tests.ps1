@@ -33,42 +33,42 @@ Describe 'Firewall - Policy file' {
         }
     }
 
-    It 'Firewall policy has LiteLLM inbound block rule' {
+    It 'Firewall policy has ApiGateway inbound block rule' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $litellmBlockRule = $policy.Rules | Where-Object {
-            $_.Name -like '*LiteLLM*Inbound*Block*' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block'
+        $apiGatewayBlockRule = $policy.Rules | Where-Object {
+            $_.Name -like '*ApiGateway*Inbound*Block*' -and $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block'
         }
-        $litellmBlockRule | Should -Not -BeNullOrEmpty
+        $apiGatewayBlockRule | Should -Not -BeNullOrEmpty
     }
 
-    It 'Firewall policy has no MistralRS host firewall rule' {
+    It 'Firewall policy has no InferenceRuntime host firewall rule' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $mistralrsRules = $policy.Rules | Where-Object { $_.Name -like '*MistralRS*' }
-        $mistralrsRules | Should -BeNullOrEmpty
+        $inferenceRuntimeRules = $policy.Rules | Where-Object { $_.Name -like '*InferenceRuntime*' }
+        $inferenceRuntimeRules | Should -BeNullOrEmpty
     }
 
-    It 'Firewall policy does not publish MistralRS port 1234' {
+    It 'Firewall policy does not publish InferenceRuntime port 1234' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $mistralrsPortRules = $policy.Rules | Where-Object {
+        $inferenceRuntimePortRules = $policy.Rules | Where-Object {
             $_.LocalPort -eq 1234 -or $_.RemotePort -eq 1234
         }
-        $mistralrsPortRules | Should -BeNullOrEmpty
+        $inferenceRuntimePortRules | Should -BeNullOrEmpty
     }
 
-    It 'LiteLLM rules target port 4000' {
+    It 'ApiGateway rules use the packaged default port' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        $litellmRules = $policy.Rules | Where-Object { $_.Name -like '*LiteLLM*' }
-        $litellmRules | Should -Not -BeNullOrEmpty
-        foreach ($rule in $litellmRules) {
+        $apiGatewayRules = $policy.Rules | Where-Object { $_.Name -like '*ApiGateway*' }
+        $apiGatewayRules | Should -Not -BeNullOrEmpty
+        foreach ($rule in $apiGatewayRules) {
             if ($rule.LocalPort) {
                 $rule.LocalPort | Should -Be 4000
             }
         }
     }
 
-    It 'Firewall policy contains no MistralRS host port rules' {
+    It 'Firewall policy contains no InferenceRuntime host port rules' {
         $policy = Get-Content $FirewallPolicy -Raw | ConvertFrom-Json
-        ($policy.Rules | Where-Object { $_.Name -like '*MistralRS*' -or $_.LocalPort -eq 1234 }) | Should -BeNullOrEmpty
+        ($policy.Rules | Where-Object { $_.Name -like '*InferenceRuntime*' -or $_.LocalPort -eq 1234 }) | Should -BeNullOrEmpty
     }
 }
 
@@ -96,14 +96,24 @@ Describe 'Firewall - Module' {
     It 'Remove-ESIFirewallRules function exists' -Skip:(!(Test-Path $script:ModulePath)) {
         Get-Command -Name Remove-ESIFirewallRules -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
+
+    It 'builds both gateway rules for a configured host port' {
+        InModuleScope EnterpriseSI.Firewall {
+            $rules = @(Get-ESIFirewallRuleDefinitions -Port 4300)
+            $rules.Count | Should -Be 2
+            $rules[0].LocalPort | Should -Be '4300'
+            $rules[1].LocalPort | Should -Be '4300'
+            $rules[1].RemoteAddress | Should -Be '127.0.0.1'
+        }
+    }
 }
 
 Describe 'Firewall - Security requirements' {
-    It 'LiteLLM endpoint is loopback-only and MistralRS is internal-only' {
+    It 'ApiGateway endpoint is loopback-only and InferenceRuntime is internal-only' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
-        $config.LiteLLMEndpoint | Should -Match '^http://127\.'
-        $config.MistralRSEndpoint | Should -Be 'http://EnterpriseSI-MistralRS:1234'
+        $config.ApiGatewayEndpoint | Should -Match '^http://127\.'
+        $config.InferenceRuntimeEndpoint | Should -Be 'http://EnterpriseSI-InferenceRuntime:1234'
     }
 
     It 'Config RuntimeModelPullsEnabled is false by default' {

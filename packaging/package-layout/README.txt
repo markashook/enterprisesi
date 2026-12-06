@@ -41,8 +41,9 @@ REQUIREMENTS
 
 ENDPOINTS AFTER INSTALL
 -----------------------
-  API gateway:   http://127.0.0.1:4000   (user-facing, requires API key)
-  Model runtime: EnterpriseSI-MistralRS:1234 (internal WSLC network only)
+  API Gateway:   http://127.0.0.1:4000   (default, requires API key)
+  Set the host loopback port in ApiGatewayEndpoint in config/enterprisesi.package.json.
+  Inference Runtime: EnterpriseSI-InferenceRuntime:1234 (internal WSLC network only)
 
 SUPPORT
 -------

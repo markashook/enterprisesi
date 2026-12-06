@@ -29,18 +29,18 @@ Describe 'Config - Valid fixture' {
         $config.InstallRoot | Should -Not -BeNullOrEmpty
         $config.ProgramDataRoot | Should -Not -BeNullOrEmpty
         $config.ServiceAccountName | Should -Not -BeNullOrEmpty
-        $config.MistralRSContainerName | Should -Not -BeNullOrEmpty
-        $config.LiteLLMServiceName | Should -Not -BeNullOrEmpty
+        $config.InferenceRuntimeContainerName | Should -Not -BeNullOrEmpty
+        $config.ApiGatewayContainerName | Should -Not -BeNullOrEmpty
     }
 
-    It 'Valid config LiteLLMEndpoint is loopback-only' {
+    It 'Valid config ApiGatewayEndpoint is loopback-only' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.LiteLLMEndpoint | Should -Match '^http://127\.'
+        $config.ApiGatewayEndpoint | Should -Match '^http://127\.'
     }
 
-    It 'Valid config MistralRSEndpoint is on the runtime network' {
+    It 'Valid config InferenceRuntimeEndpoint is on the runtime network' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.MistralRSEndpoint | Should -Be 'http://EnterpriseSI-MistralRS:1234'
+        $config.InferenceRuntimeEndpoint | Should -Be 'http://EnterpriseSI-InferenceRuntime:1234'
     }
 
     It 'Valid config RuntimeModelPullsEnabled defaults to false' {
@@ -48,9 +48,9 @@ Describe 'Config - Valid fixture' {
         $config.RuntimeModelPullsEnabled | Should -Be $false
     }
 
-    It 'Valid config RequireLiteLLMApiKey defaults to true' {
+    It 'Valid config RequireApiGatewayApiKey defaults to true' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.RequireLiteLLMApiKey | Should -Be $true
+        $config.RequireApiGatewayApiKey | Should -Be $true
     }
 
     It 'Valid config PreserveProgramDataOnUninstall defaults to true' {
@@ -69,14 +69,14 @@ Describe 'Config - Invalid fixture' {
         { Get-Content $InvalidFixture -Raw | ConvertFrom-Json } | Should -Not -Throw
     }
 
-    It 'Invalid config has non-loopback LiteLLMEndpoint' {
+    It 'Invalid config has non-loopback ApiGatewayEndpoint' {
         $config = Get-Content $InvalidFixture -Raw | ConvertFrom-Json
-        $config.LiteLLMEndpoint | Should -Not -Match '^http://127\.'
+        $config.ApiGatewayEndpoint | Should -Not -Match '^http://127\.'
     }
 
-    It 'Invalid config has non-loopback MistralRSEndpoint' {
+    It 'Invalid config has non-loopback InferenceRuntimeEndpoint' {
         $config = Get-Content $InvalidFixture -Raw | ConvertFrom-Json
-        $config.MistralRSEndpoint | Should -Not -Match '^http://127\.'
+        $config.InferenceRuntimeEndpoint | Should -Not -Match '^http://127\.'
     }
 
     It 'Invalid config has empty InstallRoot' {
@@ -106,6 +106,17 @@ Describe 'Config - EnterpriseSI.Config module' {
         $result = Read-ESIPackageConfig -Path $ValidFixture
         $result | Should -Not -BeNullOrEmpty
         $result.PackageName | Should -Not -BeNullOrEmpty
+    }
+
+    It 'accepts a non-default loopback port and rejects invalid or non-loopback addresses' {
+        $config = Read-ESIPackageConfig -Path $ValidFixture
+        $config.ApiGatewayEndpoint = 'http://127.0.0.1:4300'
+        Test-ESIConfigValid -Config $config | Should -BeTrue
+        Get-ESIApiGatewayPort -Endpoint $config.ApiGatewayEndpoint | Should -Be 4300
+        foreach ($endpoint in @('http://0.0.0.0:4300', 'http://127.0.0.1:0', 'http://127.0.0.1:65536', 'http://127.0.0.1:4300/v1')) {
+            $config.ApiGatewayEndpoint = $endpoint
+            Test-ESIConfigValid -Config $config | Should -BeFalse
+        }
     }
 }
 

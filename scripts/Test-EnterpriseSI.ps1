@@ -28,7 +28,7 @@ $script:ExitCodes = [ordered]@{
     ServiceFailed        = 8
     FirewallFailed       = 9
     ValidationFailed     = 10
-    LiteLLMAuthFailed    = 11
+    ApiGatewayAuthFailed    = 11
     EndpointBindingFailed= 12
     UninstallPartial     = 13
 }
@@ -237,13 +237,13 @@ function Read-ESIConfigFile {
         WslDistroName                   = 'EnterpriseSI'
         WSLCNetworkName                 = 'EnterpriseSI'
         RuntimeAuthorizedGroup          = 'EnterpriseSI-Manager-Users'
-        MistralRSContainerName          = 'EnterpriseSI-MistralRS'
-        LiteLLMServiceName              = 'EnterpriseSI-LiteLLM'
+        InferenceRuntimeContainerName          = 'EnterpriseSI-InferenceRuntime'
+        ApiGatewayContainerName              = 'EnterpriseSI-ApiGateway'
         RegistryKey                     = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
         FirewallRulePrefix              = 'EnterpriseSI-'
-        RequireLiteLLMApiKey            = $true
-        MistralRSEndpoint               = 'http://EnterpriseSI-MistralRS:1234'
-        LiteLLMEndpoint                 = 'http://127.0.0.1:4000'
+        RequireApiGatewayApiKey            = $true
+        InferenceRuntimeEndpoint               = 'http://EnterpriseSI-InferenceRuntime:1234'
+        ApiGatewayEndpoint                 = 'http://127.0.0.1:4000'
         RuntimeModelPullsEnabled        = $false
     }
 
@@ -253,18 +253,18 @@ function Read-ESIConfigFile {
         }
     }
 
-    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'MistralRSContainerName', 'LiteLLMServiceName', 'MistralRSEndpoint', 'LiteLLMEndpoint'
+    $requiredProperties = 'InstallRoot', 'ProgramDataRoot', 'ServiceAccountName', 'RuntimeServiceName', 'RuntimePipeName', 'WslDistroName', 'WSLCNetworkName', 'RuntimeAuthorizedGroup', 'InferenceRuntimeContainerName', 'ApiGatewayContainerName', 'InferenceRuntimeEndpoint', 'ApiGatewayEndpoint'
     foreach ($requiredProperty in $requiredProperties) {
         if ([string]::IsNullOrWhiteSpace([string]$configObject.$requiredProperty)) {
             throw ('Configuration property is required: {0}' -f $requiredProperty)
         }
     }
 
-    if ($configObject.MistralRSContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
-        $configObject.MistralRSEndpoint -ne "http://$($configObject.MistralRSContainerName):1234") {
-        throw 'MistralRSEndpoint must use the internal WSLC container address on port 1234.'
+    if ($configObject.InferenceRuntimeContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
+        $configObject.InferenceRuntimeEndpoint -ne "http://$($configObject.InferenceRuntimeContainerName):1234") {
+        throw 'InferenceRuntimeEndpoint must use the internal WSLC container address on port 1234.'
     }
-    [void][Uri]$configObject.LiteLLMEndpoint
+    $null = Get-ESIApiGatewayPort -Endpoint $configObject.ApiGatewayEndpoint
 
     if (-not $SkipRuntimeChecks -and $configObject.RuntimeModelPullsEnabled -ne $false) {
         throw 'RuntimeModelPullsEnabled must be false. Deliver approved models offline.'
@@ -620,7 +620,7 @@ function Set-ESIAcls {
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Secrets'); Args = @('/grant:r', ('{0}:(OI)(CI)(R)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Models'); Args = @('/grant:r', ('{0}:(OI)(CI)(RX)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Logs'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
-        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'LiteLLM'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
+        @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'ApiGateway'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'State'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) },
         @{ Path = (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Validation'); Args = @('/grant:r', ('{0}:(OI)(CI)(M)' -f $serviceAccount)) }
     )
@@ -632,42 +632,42 @@ function Set-ESIAcls {
     }
 }
 
-function Get-ESILiteLLMSecretPath {
+function Get-ESIApiGatewaySecretPath {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [pscustomobject]$Config
     )
 
-    return (Join-Path -Path $Config.ProgramDataRoot -ChildPath 'Secrets\litellm-master-key.txt')
+    return (Get-ESIApiGatewayKeyPath -ProgramDataRoot $Config.ProgramDataRoot)
 }
 
-function Set-ESILiteLLMApiKeySecret {
+function Set-ESIApiGatewayApiKeySecret {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)]
         [pscustomobject]$Config,
 
         [Parameter()]
-        [Security.SecureString]$LiteLLMApiKey
+        [Security.SecureString]$ApiGatewayApiKey
     )
 
-    $secretPath = Get-ESILiteLLMSecretPath -Config $Config
+    $secretPath = Get-ESIApiGatewayKeyPath -ProgramDataRoot $Config.ProgramDataRoot -ForWrite:([bool]$ApiGatewayApiKey)
     Ensure-ESIDirectory -Path (Split-Path -Path $secretPath -Parent)
 
-    if ($LiteLLMApiKey) {
-        $plainText = Get-ESIPlainTextFromSecureString -SecureString $LiteLLMApiKey
+    if ($ApiGatewayApiKey) {
+        $plainText = Get-ESIPlainTextFromSecureString -SecureString $ApiGatewayApiKey
         try {
             Set-Content -Path $secretPath -Value $plainText -Encoding ASCII -NoNewline -Force
-            Write-ESIScriptLog -Message 'LiteLLM API key secret written to protected secrets path.' -Level 'INFO'
+            Write-ESIScriptLog -Message 'API Gateway key secret written to protected secrets path.' -Level 'INFO'
         }
         finally {
             $plainText = $null
         }
     }
 
-    if ($Config.RequireLiteLLMApiKey -and -not (Test-Path -LiteralPath $secretPath)) {
-        throw 'LiteLLM API key is required but was not provided and no existing secret is present.'
+    if ($Config.RequireApiGatewayApiKey -and -not (Test-Path -LiteralPath $secretPath)) {
+        throw 'API Gateway key is required but was not provided and no existing secret is present.'
     }
 
     if (Test-Path -LiteralPath $secretPath) {
@@ -877,6 +877,7 @@ function Set-ESIFirewallRules {
     }
 
     $policy = Get-Content -Path $policyPath -Raw | ConvertFrom-Json -ErrorAction Stop
+    $gatewayPort = Get-ESIApiGatewayPort -Endpoint $Config.ApiGatewayEndpoint
     foreach ($rule in $policy.Rules) {
         $existing = Get-NetFirewallRule -Name $rule.Name -ErrorAction SilentlyContinue
         if ($existing) {
@@ -893,7 +894,9 @@ function Set-ESIFirewallRules {
             Profile     = 'Any'
             Protocol    = $rule.Protocol
         }
-        if ($rule.PSObject.Properties.Name -contains 'LocalPort') { $parameters['LocalPort'] = [string]$rule.LocalPort }
+        if ($rule.PSObject.Properties.Name -contains 'LocalPort') {
+            $parameters['LocalPort'] = if ($rule.Name -like '*-ApiGateway-Inbound-*') { [string]$gatewayPort } else { [string]$rule.LocalPort }
+        }
         if ($rule.PSObject.Properties.Name -contains 'RemotePort') { $parameters['RemotePort'] = [string]$rule.RemotePort }
         if ($rule.PSObject.Properties.Name -contains 'RemoteAddress') { $parameters['RemoteAddress'] = [string]$rule.RemoteAddress }
         New-NetFirewallRule @parameters | Out-Null
@@ -929,8 +932,8 @@ function Write-ESIRegistryState {
         InstallRoot         = $Config.InstallRoot
         ProgramDataRoot     = $Config.ProgramDataRoot
         ServiceAccountName  = $Config.ServiceAccountName
-        MistralRSContainerName = $Config.MistralRSContainerName
-        LiteLLMServiceName  = $Config.LiteLLMServiceName
+        InferenceRuntimeContainerName = $Config.InferenceRuntimeContainerName
+        ApiGatewayContainerName  = $Config.ApiGatewayContainerName
         ConfigPath          = $ConfigPath
         InstalledOnUtc      = (Get-Date).ToUniversalTime().ToString('o')
     }
@@ -1008,7 +1011,7 @@ function Invoke-ESIValidationSuite {
 
     $results = New-Object System.Collections.Generic.List[object]
     $version = Get-ESIPackageVersion
-    $secretPath = Get-ESILiteLLMSecretPath -Config $Config
+    $secretPath = Get-ESIApiGatewaySecretPath -Config $Config
 
     $results.Add([pscustomobject]@{ Name = 'InstallRoot'; Status = if (Test-Path -LiteralPath $Config.InstallRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.InstallRoot })
     $results.Add([pscustomobject]@{ Name = 'ProgramDataRoot'; Status = if (Test-Path -LiteralPath $Config.ProgramDataRoot) { 'PASS' } else { 'FAIL' }; Details = $Config.ProgramDataRoot })
@@ -1017,7 +1020,7 @@ function Invoke-ESIValidationSuite {
     if ($runtimeExists) {
         $results.Add([pscustomobject]@{ Name = 'RuntimeServiceRunning'; Status = if ((Get-Service -Name $Config.RuntimeServiceName).Status -eq 'Running') { 'PASS' } else { 'FAIL' }; Details = ((Get-Service -Name $Config.RuntimeServiceName).Status.ToString()) })
     }
-    foreach ($nativeServiceName in @('EnterpriseSI-Ollama', $Config.MistralRSContainerName, $Config.LiteLLMServiceName)) {
+    foreach ($nativeServiceName in ((Get-ESILegacyComponentNames) + @($Config.InferenceRuntimeContainerName, $Config.ApiGatewayContainerName))) {
         $results.Add([pscustomobject]@{ Name = 'NativeServiceAbsent-' + $nativeServiceName; Status = if (-not (Test-ESIServiceExists -Name $nativeServiceName)) { 'PASS' } else { 'FAIL' }; Details = $nativeServiceName })
     }
 
@@ -1033,25 +1036,25 @@ function Invoke-ESIValidationSuite {
     }
     $results.Add([pscustomobject]@{ Name = 'RegistryState'; Status = if ($registryOk) { 'PASS' } else { 'FAIL' }; Details = $Config.RegistryKey })
 
-    $unauthenticated = Invoke-ESIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models')
-    if ($Config.RequireLiteLLMApiKey) {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMUnauthenticatedReject'; Status = if ($unauthenticated.StatusCode -eq 401) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $unauthenticated.StatusCode) })
+    $unauthenticated = Invoke-ESIHttpProbe -Uri ($Config.ApiGatewayEndpoint.TrimEnd('/') + '/v1/models')
+    if ($Config.RequireApiGatewayApiKey) {
+        $results.Add([pscustomobject]@{ Name = 'ApiGatewayUnauthenticatedReject'; Status = if ($unauthenticated.StatusCode -eq 401) { 'PASS' } else { 'FAIL' }; Details = ('HTTP {0}' -f $unauthenticated.StatusCode) })
     }
     else {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMUnauthenticatedReject'; Status = 'SKIP'; Details = 'API key requirement disabled in configuration.' })
+        $results.Add([pscustomobject]@{ Name = 'ApiGatewayUnauthenticatedReject'; Status = 'SKIP'; Details = 'API key requirement disabled in configuration.' })
     }
 
     if (Test-Path -LiteralPath $secretPath) {
         $apiKey = (Get-Content -Path $secretPath -Raw).Trim()
-        $authenticated = Invoke-ESIHttpProbe -Uri ($Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/models') -Headers @{ Authorization = 'Bearer ' + $apiKey }
+        $authenticated = Invoke-ESIHttpProbe -Uri ($Config.ApiGatewayEndpoint.TrimEnd('/') + '/v1/models') -Headers @{ Authorization = 'Bearer ' + $apiKey }
         $authStatus = if ($authenticated.StatusCode -in @(200, 201)) { 'PASS' } else { 'FAIL' }
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = $authStatus; Details = ('HTTP {0}' -f $authenticated.StatusCode) })
+        $results.Add([pscustomobject]@{ Name = 'ApiGatewayAuthenticatedAccess'; Status = $authStatus; Details = ('HTTP {0}' -f $authenticated.StatusCode) })
     }
-    elseif ($Config.RequireLiteLLMApiKey) {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = 'FAIL'; Details = 'LiteLLM API key secret is missing.' })
+    elseif ($Config.RequireApiGatewayApiKey) {
+        $results.Add([pscustomobject]@{ Name = 'ApiGatewayAuthenticatedAccess'; Status = 'FAIL'; Details = 'API Gateway key secret is missing.' })
     }
     else {
-        $results.Add([pscustomobject]@{ Name = 'LiteLLMAuthenticatedAccess'; Status = 'SKIP'; Details = 'No API key configured.' })
+        $results.Add([pscustomobject]@{ Name = 'ApiGatewayAuthenticatedAccess'; Status = 'SKIP'; Details = 'No API key configured.' })
     }
 
     $runtime = Get-ESIManagedRuntimeCheck -Config $Config

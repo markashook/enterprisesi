@@ -1,6 +1,6 @@
 # Managing the EnterpriseSI WSLC package
 
-The MECM package runs the model runtime and API gateway in a dedicated WSLC environment managed by the Windows EnterpriseSI-Manager service. The gateway publishes the authenticated API on 127.0.0.1:4000. The model runtime is accessible within the internal WSLC network.
+The MECM package runs the [Inference Runtime](../engineering/architecture.md#inference-runtime) and [API Gateway](../engineering/architecture.md#api-gateway) in a dedicated WSLC environment supervised by the [Manager Service](../engineering/architecture.md#manager-service). The [API Gateway](../engineering/architecture.md#api-gateway) publishes the authenticated API on the configured loopback port, which defaults to `127.0.0.1:4000`. The [Inference Runtime](../engineering/architecture.md#inference-runtime) is accessible within the internal WSLC network.
 
 | Task | Guide |
 | --- | --- |

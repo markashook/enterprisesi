@@ -55,16 +55,16 @@ Describe 'Services - Module' {
 }
 
 Describe 'Services - Config values' {
-    It 'Config MistralRSContainerName is EnterpriseSI-MistralRS' {
+    It 'Config InferenceRuntimeContainerName is EnterpriseSI-InferenceRuntime' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
-        $config.MistralRSContainerName | Should -Be 'EnterpriseSI-MistralRS'
+        $config.InferenceRuntimeContainerName | Should -Be 'EnterpriseSI-InferenceRuntime'
     }
 
-    It 'Config LiteLLMServiceName is EnterpriseSI-LiteLLM' {
+    It 'Config ApiGatewayContainerName is EnterpriseSI-ApiGateway' {
         $configPath = Join-Path $script:RepoRoot 'config\enterprisesi.package.json'
         $config = Get-Content $configPath -Raw | ConvertFrom-Json
-        $config.LiteLLMServiceName | Should -Be 'EnterpriseSI-LiteLLM'
+        $config.ApiGatewayContainerName | Should -Be 'EnterpriseSI-ApiGateway'
     }
 
     It 'Config RuntimeServiceName is EnterpriseSI-Manager' {

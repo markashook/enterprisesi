@@ -17,32 +17,39 @@
       "ArtifactFilename": "ubuntu-enterprisesi-rootfs.tar",
       "VendorPath": "vendor/wsl"
     },
-    "MistralRSImage": {
+    "InferenceRuntimeImage": {
       "Version": "0.9.5",
       "Sha256": "",
       "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cpu-0.9.5",
-      "ArtifactFilename": "mistralrs.tar",
+      "ArtifactFilename": "inference-runtime.tar",
       "VendorPath": "vendor/wslc"
     },
-    "MistralRSCudaAdaImage": {
+    "InferenceRuntimeCudaAmpereImage": {
+      "Version": "0.9.5",
+      "Sha256": "",
+      "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cuda128-sm86-0.9.5",
+      "ArtifactFilename": "inference-runtime-cuda-ampere.tar",
+      "VendorPath": "vendor/wslc"
+    },
+    "InferenceRuntimeCudaAdaImage": {
       "Version": "0.9.5",
       "Sha256": "",
       "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cuda128-sm89-0.9.5",
-      "ArtifactFilename": "mistralrs-cuda-ada.tar",
+      "ArtifactFilename": "inference-runtime-cuda-ada.tar",
       "VendorPath": "vendor/wslc"
     },
-    "MistralRSCudaBlackwellImage": {
+    "InferenceRuntimeCudaBlackwellImage": {
       "Version": "0.9.5",
       "Sha256": "",
       "ImageReference": "ghcr.io/ericlbuehler/mistral.rs:cuda128-sm120-0.9.5",
-      "ArtifactFilename": "mistralrs-cuda-blackwell.tar",
+      "ArtifactFilename": "inference-runtime-cuda-blackwell.tar",
       "VendorPath": "vendor/wslc"
     },
-    "LiteLLMImage": {
+    "ApiGatewayImage": {
       "Version": "digest-pinned",
       "Sha256": "",
       "ImageReference": "ghcr.io/berriai/litellm:v1.106.6",
-      "ArtifactFilename": "litellm.tar",
+      "ArtifactFilename": "api-gateway.tar",
       "VendorPath": "vendor/wslc"
     },
     "RuntimeBroker": {

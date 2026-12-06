@@ -73,47 +73,47 @@ func (b *Broker) Run(ctx context.Context) error {
 		}
 		log.Printf("runtime startup completed: %+v", status)
 		if eventLogErr == nil {
-			liteLLMLogs, liteLLMLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.LiteLLMContainer, 100)
-			if status.MistralRSEnabled {
-				mistralrsLogs, mistralrsLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.MistralRSContainer, 100)
-				if mistralrsLogErr == nil {
-					_ = eventLog.Info(1005, "mistral.rs container logs:\n"+mistralrsLogs)
+			apiGatewayLogs, apiGatewayLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.ApiGatewayContainer, 100)
+			if status.InferenceRuntimeEnabled {
+				inferenceRuntimeLogs, inferenceRuntimeLogErr := b.supervisor.ContainerLogs(ctx, b.cfg.InferenceRuntimeContainer, 100)
+				if inferenceRuntimeLogErr == nil {
+					_ = eventLog.Info(1005, "Inference Runtime container logs:\n"+inferenceRuntimeLogs)
 				} else {
-					_ = eventLog.Error(1007, mistralrsLogErr.Error())
+					_ = eventLog.Error(1007, inferenceRuntimeLogErr.Error())
 				}
 			}
-			if liteLLMLogErr == nil {
-				_ = eventLog.Info(1006, "LiteLLM container logs:\n"+liteLLMLogs)
+			if apiGatewayLogErr == nil {
+				_ = eventLog.Info(1006, "API Gateway container logs:\n"+apiGatewayLogs)
 			} else {
-				_ = eventLog.Error(1008, liteLLMLogErr.Error())
+				_ = eventLog.Error(1008, apiGatewayLogErr.Error())
 			}
 		}
-		if eventLogErr == nil && (!status.MistralRSEnabled || status.MistralRSReady) && status.LiteLLMReady {
+		if eventLogErr == nil && (!status.InferenceRuntimeEnabled || status.InferenceRuntimeReady) && status.ApiGatewayReady {
 			_ = eventLog.Info(1003, "Runtime startup completed")
 		} else if eventLogErr == nil {
 			_ = eventLog.Warning(1004,
-				fmt.Sprintf("Runtime readiness: network=%t distro=%t mistralrsRunning=%t mistralrsReady=%t litellmRunning=%t litellmReady=%t\nMistralRS: %s\nLiteLLM: %s",
-					status.Network, status.Distro, status.MistralRS, status.MistralRSReady, status.LiteLLM, status.LiteLLMReady,
-					status.MistralRSDetails, status.LiteLLMDetails))
+				fmt.Sprintf("Runtime readiness: network=%t distro=%t inferenceRuntimeRunning=%t inferenceRuntimeReady=%t apiGatewayRunning=%t apiGatewayReady=%t\nInference Runtime: %s\nAPI Gateway: %s",
+					status.Network, status.Distro, status.InferenceRuntime, status.InferenceRuntimeReady, status.ApiGateway, status.ApiGatewayReady,
+					status.InferenceRuntimeDetails, status.ApiGatewayDetails))
 		}
-		if status.MistralRSEnabled {
+		if status.InferenceRuntimeEnabled {
 			go func() {
-				_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.MistralRSContainer, func(line string) {
+				_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.InferenceRuntimeContainer, func(line string) {
 					if eventLogErr == nil {
 						if len(line) > 10000 {
 							line = line[:10000]
 						}
-						_ = eventLog.Info(1020, "mistral.rs: "+line)
+						_ = eventLog.Info(1020, "Inference Runtime: "+line)
 					}
 				})
 			}()
 		}
-		_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.LiteLLMContainer, func(line string) {
+		_ = b.supervisor.StreamContainerLogs(ctx, b.cfg.ApiGatewayContainer, func(line string) {
 			if eventLogErr == nil {
 				if len(line) > 10000 {
 					line = line[:10000]
 				}
-				_ = eventLog.Info(1021, "LiteLLM: "+line)
+				_ = eventLog.Info(1021, "API Gateway: "+line)
 			}
 		})
 	}()
@@ -121,10 +121,10 @@ func (b *Broker) Run(ctx context.Context) error {
 	go func() {
 		ticker := time.NewTicker(time.Duration(b.cfg.MonitorIntervalSec) * time.Second)
 		defer ticker.Stop()
-		lastMistralRS := false
-		lastMistralRSReady := false
-		lastLiteLLM := false
-		lastLiteLLMReady := false
+		lastInferenceRuntime := false
+		lastInferenceRuntimeReady := false
+		lastApiGateway := false
+		lastApiGatewayReady := false
 		for {
 			select {
 			case <-ctx.Done():
@@ -134,28 +134,28 @@ func (b *Broker) Run(ctx context.Context) error {
 				if err != nil {
 					continue
 				}
-				if status.MistralRS != lastMistralRS {
-					lastMistralRS = status.MistralRS
+				if status.InferenceRuntime != lastInferenceRuntime {
+					lastInferenceRuntime = status.InferenceRuntime
 					if eventLogErr == nil {
-						_ = eventLog.Info(1009, fmt.Sprintf("MistralRS container running=%t", status.MistralRS))
+						_ = eventLog.Info(1009, fmt.Sprintf("Inference Runtime container running=%t", status.InferenceRuntime))
 					}
 				}
-				if status.LiteLLM != lastLiteLLM {
-					lastLiteLLM = status.LiteLLM
+				if status.ApiGateway != lastApiGateway {
+					lastApiGateway = status.ApiGateway
 					if eventLogErr == nil {
-						_ = eventLog.Info(1010, fmt.Sprintf("LiteLLM container running=%t", status.LiteLLM))
+						_ = eventLog.Info(1010, fmt.Sprintf("API Gateway container running=%t", status.ApiGateway))
 					}
 				}
-				if status.MistralRSReady != lastMistralRSReady {
-					lastMistralRSReady = status.MistralRSReady
+				if status.InferenceRuntimeReady != lastInferenceRuntimeReady {
+					lastInferenceRuntimeReady = status.InferenceRuntimeReady
 					if eventLogErr == nil {
-						_ = eventLog.Info(1012, fmt.Sprintf("mistral.rs readiness=%t", status.MistralRSReady))
+						_ = eventLog.Info(1012, fmt.Sprintf("Inference Runtime readiness=%t", status.InferenceRuntimeReady))
 					}
 				}
-				if status.LiteLLMReady != lastLiteLLMReady {
-					lastLiteLLMReady = status.LiteLLMReady
+				if status.ApiGatewayReady != lastApiGatewayReady {
+					lastApiGatewayReady = status.ApiGatewayReady
 					if eventLogErr == nil {
-						_ = eventLog.Info(1011, fmt.Sprintf("LiteLLM readiness=%t", status.LiteLLMReady))
+						_ = eventLog.Info(1011, fmt.Sprintf("API Gateway readiness=%t", status.ApiGatewayReady))
 					}
 				}
 			}

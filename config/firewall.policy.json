@@ -2,24 +2,24 @@
   "FirewallRulePrefix": "EnterpriseSI-",
   "Rules": [
     {
-      "Name": "EnterpriseSI-LiteLLM-Inbound-Block-NonLoopback",
+      "Name": "EnterpriseSI-ApiGateway-Inbound-Block-NonLoopback",
       "Direction": "Inbound",
       "Action": "Block",
       "Protocol": "TCP",
       "LocalPort": 4000,
       "RemoteAddress": "any",
-      "Description": "Block TCP 4000 inbound as configured by the package. LiteLLM is published on host loopback.",
+      "Description": "Block inbound TCP traffic on the configured API Gateway port. The API Gateway is published on host loopback.",
       "Note": "Windows Firewall may not enforce per-process loopback rules in all configurations. See docs/admin/firewall.md."
     },
     {
-      "Name": "EnterpriseSI-LiteLLM-Inbound-Allow-Loopback",
+      "Name": "EnterpriseSI-ApiGateway-Inbound-Allow-Loopback",
       "Direction": "Inbound",
       "Action": "Allow",
       "Protocol": "TCP",
       "LocalPort": 4000,
       "RemoteAddress": "127.0.0.1",
-      "Description": "Allow loopback inbound to LiteLLM"
+      "Description": "Allow loopback inbound to the API Gateway"
     }
   ],
-  "Note": "LiteLLM is published on host loopback. MistralRS uses the internal WSLC network. See docs/admin/firewall.md for host firewall scope."
+  "Note": "LocalPort values show the package default. Install and repair apply the port from ApiGatewayEndpoint. The Inference Runtime uses the internal WSLC network."
 }

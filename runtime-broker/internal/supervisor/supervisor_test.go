@@ -23,10 +23,10 @@ func TestStartupRendersInstalledSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.StartupScriptPath = startupScript
-	cfg.MistralRSDevicePath = filepath.Join(cfg.RuntimeRoot, "Config", "mistralrs-device.json")
-	cfg.MistralRSImages = map[string]config.Image{"cpu": {Reference: "test:cpu", Tar: "cpu.tar"}}
+	cfg.InferenceRuntimeDevicePath = filepath.Join(cfg.RuntimeRoot, "Config", "inference-runtime-device.json")
+	cfg.InferenceRuntimeImages = map[string]config.Image{"cpu": {Reference: "test:cpu", Tar: "cpu.tar"}}
 	for path, content := range map[string]string{
-		cfg.MistralRSDevicePath: `{"device":"cpu"}`,
+		cfg.InferenceRuntimeDevicePath:                                   `{"device":"cpu"}`,
 		filepath.Join(cfg.RuntimeRoot, "Config", "approved-models.json"): `{"Models":[]}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -43,18 +43,32 @@ func TestStartupRendersInstalledSettings(t *testing.T) {
 	if selection.enabled || selection.device != "cpu" || selection.image.Reference != "test:cpu" {
 		t.Fatalf("unexpected startup configuration: %+v", selection)
 	}
-	if _, err := os.Stat(filepath.Join(cfg.GeneratedConfigDirectory, "litellm.config.yaml")); err != nil {
+	if _, err := os.Stat(filepath.Join(cfg.GeneratedConfigDirectory, "api-gateway.config.yaml")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestApiGatewayLaunchUsesConfiguredLoopbackPort(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.ApiGatewayPort = 4300
+	cfg.ApiGatewayKeyPath = filepath.Join(t.TempDir(), "unused-key")
+	supervisor := New(cfg)
+	args := supervisor.containerRunArgs(cfg.ApiGatewayContainer, modelRuntime{})
+	if index := slices.Index(args, "--publish"); index < 0 || args[index+1] != "127.0.0.1:4300:4000" {
+		t.Fatalf("expected the configured host port to map to the gateway container port, got %q", args)
+	}
+	if address := supervisor.apiGatewayAddress(); address != "127.0.0.1:4300" {
+		t.Fatalf("unexpected readiness address %q", address)
 	}
 }
 
 func TestModelRuntimeLaunch(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.MistralRSConfigPath = `C:\Program Data\EnterpriseSI\Config\mistralrs.toml`
-	for _, device := range []string{"cpu", "cuda-ada", "cuda-blackwell"} {
+	cfg.InferenceRuntimeConfigPath = `C:\Program Data\EnterpriseSI\Config\inference-runtime.toml`
+	for _, device := range []string{"cpu", "cuda-ampere", "cuda-ada", "cuda-blackwell"} {
 		useCUDA := device != "cpu"
 		runtime := modelRuntime{device: device, image: config.Image{Reference: "test-runtime:" + device}}
-		args := New(cfg).containerRunArgs(cfg.MistralRSContainer, runtime)
+		args := New(cfg).containerRunArgs(cfg.InferenceRuntimeContainer, runtime)
 		if slices.Contains(args, "--publish") {
 			t.Fatal("model runtime must stay on the internal network")
 		}
@@ -62,8 +76,8 @@ func TestModelRuntimeLaunch(t *testing.T) {
 			t.Fatalf("incorrect GPU arguments for CUDA=%t: %q", useCUDA, args)
 		}
 		for _, required := range []string{
-			cfg.MistralRSModelsPath + ":/models:ro",
-			cfg.MistralRSConfigPath + ":/mistralrs.toml:ro",
+			cfg.ModelStorePath + ":/models:ro",
+			cfg.InferenceRuntimeConfigPath + ":/inference-runtime.toml:ro",
 			"HF_HUB_OFFLINE=1",
 		} {
 			if !slices.Contains(args, required) {
@@ -71,7 +85,7 @@ func TestModelRuntimeLaunch(t *testing.T) {
 			}
 		}
 		command := args[len(args)-4:]
-		if !slices.Equal(command, []string{runtime.image.Reference, "from-config", "-f", "/mistralrs.toml"}) {
+		if !slices.Equal(command, []string{runtime.image.Reference, "from-config", "-f", "/inference-runtime.toml"}) {
 			t.Fatalf("incorrect runtime command: %q", command)
 		}
 	}
@@ -79,23 +93,24 @@ func TestModelRuntimeLaunch(t *testing.T) {
 
 func TestDeviceSelectionReloadsAtStartup(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.MistralRSDevicePath = filepath.Join(t.TempDir(), "mistralrs-device.json")
-	cfg.MistralRSImages = map[string]config.Image{
+	cfg.InferenceRuntimeDevicePath = filepath.Join(t.TempDir(), "inference-runtime-device.json")
+	cfg.InferenceRuntimeImages = map[string]config.Image{
 		"cpu":            {Reference: "test:cpu", Tar: "cpu.tar"},
+		"cuda-ampere":    {Reference: "test:ampere", Tar: "ampere.tar"},
 		"cuda-ada":       {Reference: "test:ada", Tar: "ada.tar"},
 		"cuda-blackwell": {Reference: "test:blackwell", Tar: "blackwell.tar"},
 	}
 	s := New(cfg)
-	for _, want := range []string{"cpu", "cuda-ada", "cuda-blackwell"} {
-		if err := os.WriteFile(cfg.MistralRSDevicePath, []byte(`{"device":"`+want+`"}`), 0600); err != nil {
+	for _, want := range []string{"cpu", "cuda-ampere", "cuda-ada", "cuda-blackwell"} {
+		if err := os.WriteFile(cfg.InferenceRuntimeDevicePath, []byte(`{"device":"`+want+`"}`), 0600); err != nil {
 			t.Fatal(err)
 		}
 		device, image, err := s.readModelDevice()
-		if err != nil || device != want || image != cfg.MistralRSImages[want] {
+		if err != nil || device != want || image != cfg.InferenceRuntimeImages[want] {
 			t.Fatalf("device=%q, image=%+v, err=%v; want %q", device, image, err, want)
 		}
 	}
-	if err := os.WriteFile(cfg.MistralRSDevicePath, []byte(`{"device":"unknown"}`), 0600); err != nil {
+	if err := os.WriteFile(cfg.InferenceRuntimeDevicePath, []byte(`{"device":"unknown"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := s.readModelDevice(); err == nil {

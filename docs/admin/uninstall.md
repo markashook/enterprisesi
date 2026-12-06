@@ -6,11 +6,11 @@ Run from the extracted package in an elevated 64-bit PowerShell session:
 .\scripts\Uninstall-EnterpriseSI.ps1 -ConfigPath .\config\enterprisesi.package.json
 ```
 
-Uninstall asks the running manager to remove the managed WSLC containers, network, and images. It then stops and removes the Windows runtime service, removes package-owned firewall rules and registry state, and cleans up the installation directory. By default it preserves the registered distro and ProgramData, including offline model files, and disables the service account.
+Uninstall asks the running [Manager Service](../engineering/architecture.md#manager-service) to remove the managed WSLC containers, network, and images. It then stops and removes the [Manager Service](../engineering/architecture.md#manager-service), removes package-owned firewall rules and registry state, and cleans up the installation directory. By default it preserves the registered distro and ProgramData, including offline model files, and disables the service account.
 
 | Option | Effect |
 | --- | --- |
-| -RemoveDistro | Ask the manager to unregister the managed distro. This removes its filesystem. |
+| -RemoveDistro | Ask the [Manager Service](../engineering/architecture.md#manager-service) to unregister the managed distro. This removes its filesystem. |
 | -RemoveProgramData | Delete the managed ProgramData directory, including models, credentials, and logs stored there. |
 | -RemoveServiceAccount | Delete the managed Windows service account. |
 

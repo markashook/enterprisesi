@@ -1,1 +1,1 @@
-config/litellm.shared.yaml text eol=lf
+config/api-gateway.shared.yaml text eol=lf

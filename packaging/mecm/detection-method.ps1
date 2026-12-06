@@ -26,9 +26,9 @@ $ErrorActionPreference = 'Stop'
 $RegistryKey = 'HKLM:\Software\EnterpriseSI\LocalRuntimeGateway'
 $ExpectedInstallRoot = 'C:\Program Files\EnterpriseSI'
 $ExpectedProgramDataRoot = 'C:\ProgramData\EnterpriseSI'
-$LegacyOllamaServiceName = 'EnterpriseSI-Ollama'
-$MistralRSContainerName = 'EnterpriseSI-MistralRS'
-$LiteLLMServiceName = 'EnterpriseSI-LiteLLM'
+$LegacyComponentNames = 'EnterpriseSI-Ollama', 'EnterpriseSI-MistralRS', 'EnterpriseSI-LiteLLM'
+$InferenceRuntimeContainerName = 'EnterpriseSI-InferenceRuntime'
+$ApiGatewayContainerName = 'EnterpriseSI-ApiGateway'
 $RuntimeServiceName = 'EnterpriseSI-Manager'
 $RuntimePipeName = 'EnterpriseSI-Manager'
 $VersionFile = Join-Path $ExpectedInstallRoot 'VERSION'
@@ -72,7 +72,7 @@ try {
     }
 
     # 5. Check removed native services are absent
-    foreach ($nativeServiceName in @($LegacyOllamaServiceName, $MistralRSContainerName, $LiteLLMServiceName)) {
+    foreach ($nativeServiceName in ($LegacyComponentNames + @($InferenceRuntimeContainerName, $ApiGatewayContainerName))) {
         if (Get-Service -Name $nativeServiceName -ErrorAction SilentlyContinue) {
             exit 0
         }
@@ -88,13 +88,13 @@ try {
         exit 0
     }
 
-    # 8. Detect the managed mistral.rs package even when inference is disabled.
+    # 8. Detect the managed Inference Runtime package even when inference is disabled.
     $brokerPath = Join-Path $ExpectedProgramDataRoot 'Config\runtime-broker.json'
     if (-not (Test-Path -LiteralPath $brokerPath -PathType Leaf)) { exit 0 }
     $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
-    if (-not $broker.PSObject.Properties['mistralrs_device_path'] -or
+    if (-not $broker.PSObject.Properties['inference_runtime_device_path'] -or
         -not $broker.PSObject.Properties['startup_script_path'] -or
-        -not (Test-Path -LiteralPath $broker.mistralrs_device_path -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $broker.inference_runtime_device_path -PathType Leaf) -or
         -not (Test-Path -LiteralPath $broker.startup_script_path -PathType Leaf)) { exit 0 }
 
     # All checks passed - output detected value and exit 0

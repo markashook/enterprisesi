@@ -2,9 +2,9 @@
 
 EnterpriseSI lets you use language models running on your workstation. To connect an editor, chat app, or other client, you need:
 
-1. **Gateway URL:** http://127.0.0.1:4000/v1.
+1. **[API Gateway](../engineering/architecture.md#api-gateway) URL:** Use the port configured by your administrator. The default URL is `http://127.0.0.1:4000/v1`.
 2. **API key:** Ask your administrator for the managed package key.
-3. **Model name:** Use an alias listed by your gateway. A managed alias might be approved-chat.
+3. **Model name:** Use an alias listed by your [API Gateway](../engineering/architecture.md#api-gateway). A managed alias might be approved-chat.
 
 | Client or task | Guide |
 | --- | --- |

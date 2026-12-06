@@ -16,17 +16,19 @@ try {
     $requiredPaths = [ordered]@{
         WSL = $config.WslInstallerRelativePath
         UbuntuRootFS = $config.UbuntuRootfsRelativePath
-        MistralRSImage = $config.MistralRSImageTarRelativePath
-        MistralRSCudaAdaImage = $config.MistralRSCudaAdaImageTarRelativePath
-        MistralRSCudaBlackwellImage = $config.MistralRSCudaBlackwellImageTarRelativePath
-        LiteLLMImage = $config.LiteLLMImageTarRelativePath
+        InferenceRuntimeImage = $config.InferenceRuntimeImageTarRelativePath
+        InferenceRuntimeCudaAmpereImage = $config.InferenceRuntimeCudaAmpereImageTarRelativePath
+        InferenceRuntimeCudaAdaImage = $config.InferenceRuntimeCudaAdaImageTarRelativePath
+        InferenceRuntimeCudaBlackwellImage = $config.InferenceRuntimeCudaBlackwellImageTarRelativePath
+        ApiGatewayImage = $config.ApiGatewayImageTarRelativePath
         RuntimeBroker = 'vendor\service-wrapper\EnterpriseSI-Manager.exe'
     }
     $imageReferences = @{
-        MistralRSImage = $config.MistralRSImageReference
-        MistralRSCudaAdaImage = $config.MistralRSCudaAdaImageReference
-        MistralRSCudaBlackwellImage = $config.MistralRSCudaBlackwellImageReference
-        LiteLLMImage = $config.LiteLLMImageReference
+        InferenceRuntimeImage = $config.InferenceRuntimeImageReference
+        InferenceRuntimeCudaAmpereImage = $config.InferenceRuntimeCudaAmpereImageReference
+        InferenceRuntimeCudaAdaImage = $config.InferenceRuntimeCudaAdaImageReference
+        InferenceRuntimeCudaBlackwellImage = $config.InferenceRuntimeCudaBlackwellImageReference
+        ApiGatewayImage = $config.ApiGatewayImageReference
     }
     if ($dependencies.PSObject.Properties.Name.Count -ne $requiredPaths.Count) {
         throw 'The release lock must list exactly the managed package dependencies.'

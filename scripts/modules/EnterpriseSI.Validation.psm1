@@ -83,8 +83,8 @@ function Get-ESIManagedRuntimeCheck {
                         $details = $runtime.configuration_error
                         break
                     }
-                    if ($runtime.configuration_applied -and $runtime.network -and $runtime.distro_running -and $runtime.litellm_ready -and
-                        (-not $runtime.mistralrs_enabled -or $runtime.mistralrs_ready)) {
+                    if ($runtime.configuration_applied -and $runtime.network -and $runtime.distro_running -and $runtime.api_gateway_ready -and
+                        (-not $runtime.inference_runtime_enabled -or $runtime.inference_runtime_ready)) {
                         $status = 'PASS'
                         break
                     }
@@ -120,22 +120,22 @@ function Test-ESIManagedInference {
     }
     $approved = Get-Content -LiteralPath $aliasPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     try {
-        $gating = Test-ESILiteLLMModelGating -Config $Config
+        $gating = Test-ESIApiGatewayModelGating -Config $Config
         [pscustomobject]@{ Name = $gating.Name; Status = $gating.State; Details = $gating.Message }
         if ($gating.State -eq 'FAIL') { return }
     }
     catch {
-        return [pscustomobject]@{ Name = 'LiteLLMModelGating'; Status = 'FAIL'; Details = 'Could not validate approved alias routing through the gateway.' }
+        return [pscustomobject]@{ Name = 'ApiGatewayModelGating'; Status = 'FAIL'; Details = 'Could not validate approved alias routing through the gateway.' }
     }
     if (@($approved.Models).Count -eq 0) {
         return [pscustomobject]@{ Name = 'AuthenticatedInference'; Status = 'SKIP'; Details = 'No approved models are enabled.' }
     }
-    $keyPath = Join-Path $Config.ProgramDataRoot 'Secrets\litellm-master-key.txt'
+    $keyPath = Get-ESIApiGatewayKeyPath -ProgramDataRoot $Config.ProgramDataRoot
     if (-not (Test-Path -LiteralPath $keyPath -PathType Leaf)) {
-        return [pscustomobject]@{ Name = 'AuthenticatedInference'; Status = 'FAIL'; Details = 'LiteLLM API key secret is missing.' }
+        return [pscustomobject]@{ Name = 'AuthenticatedInference'; Status = 'FAIL'; Details = 'API Gateway key secret is missing.' }
     }
     $headers = @{ Authorization = 'Bearer ' + (Get-Content -LiteralPath $keyPath -Raw -ErrorAction Stop).Trim() }
-    $uri = $Config.LiteLLMEndpoint.TrimEnd('/') + '/v1/chat/completions'
+    $uri = $Config.ApiGatewayEndpoint.TrimEnd('/') + '/v1/chat/completions'
     foreach ($model in $approved.Models) {
         $body = @{
             model = $model.Alias
@@ -216,66 +216,71 @@ function Test-ESIEndpointBinding {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][psobject]$Config)
     $cfg = Get-ESIResolvedConfig -Config $Config
-    $gateway = [uri]$cfg.LiteLLMEndpoint
-    $listeners = @(Get-ESIListeningEndpoints -Port $gateway.Port)
-    if ($gateway.Host -ne '127.0.0.1' -or $gateway.Port -ne 4000 -or
-        @($listeners | ForEach-Object LocalAddress) -notcontains $gateway.Host -or
-        ($listeners | Where-Object { $_.LocalAddress -notlike '127.*' -and $_.LocalAddress -ne '::1' })) {
-        return Format-ESIValidationResult -Name 'EndpointBinding' -State FAIL -Message 'The gateway requires a loopback-only host listener at 127.0.0.1:4000.' -ExitCode 12
+    try {
+        $port = Get-ESIApiGatewayPort -Endpoint $cfg.ApiGatewayEndpoint
     }
-    Format-ESIValidationResult -Name 'EndpointBinding' -State PASS -Message 'The gateway listens on host loopback at 127.0.0.1:4000.'
+    catch {
+        return Format-ESIValidationResult -Name 'EndpointBinding' -State FAIL -Message $_.Exception.Message -ExitCode 12
+    }
+    $listeners = @(Get-ESIListeningEndpoints -Port $port)
+    if (@($listeners | ForEach-Object LocalAddress) -notcontains '127.0.0.1' -or
+        ($listeners | Where-Object { $_.LocalAddress -notlike '127.*' -and $_.LocalAddress -ne '::1' })) {
+        return Format-ESIValidationResult -Name 'EndpointBinding' -State FAIL -Message "The gateway requires a loopback-only host listener at 127.0.0.1:${port}." -ExitCode 12
+    }
+    Format-ESIValidationResult -Name 'EndpointBinding' -State PASS -Message "The gateway listens on host loopback at 127.0.0.1:${port}."
 }
 
-function Test-ESILiteLLMAuth {
+function Test-ESIApiGatewayAuth {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][psobject]$Config)
     $cfg = Get-ESIResolvedConfig -Config $Config
-    if ($cfg.RequireLiteLLMApiKey -eq $false) { return Format-ESIValidationResult -Name 'LiteLLMAuth' -State SKIP -Message 'LiteLLM API key enforcement is disabled by configuration.' }
-    if (-not (Test-ESISecretExists -ProgramDataRoot $cfg.ProgramDataRoot)) { return Format-ESIValidationResult -Name 'LiteLLMAuth' -State FAIL -Message 'LiteLLM API key file is missing.' -ExitCode 11 }
-    $modelsUri = Join-ESIUri -BaseUri ([string]$cfg.LiteLLMEndpoint) -RelativePath '/v1/models'
+    if ($cfg.RequireApiGatewayApiKey -eq $false) { return Format-ESIValidationResult -Name 'ApiGatewayAuth' -State SKIP -Message 'API Gateway key enforcement is disabled by configuration.' }
+    if (-not (Test-ESISecretExists -ProgramDataRoot $cfg.ProgramDataRoot)) { return Format-ESIValidationResult -Name 'ApiGatewayAuth' -State FAIL -Message 'API Gateway key file is missing.' -ExitCode 11 }
+    $modelsUri = Join-ESIUri -BaseUri ([string]$cfg.ApiGatewayEndpoint) -RelativePath '/v1/models'
     $unauthenticatedStatus = Get-ESIHttpStatusCode -ScriptBlock { Invoke-WebRequest -Uri $modelsUri -Method Get -UseBasicParsing -ErrorAction Stop }
-    if ($unauthenticatedStatus -notin @(401,403)) { return Format-ESIValidationResult -Name 'LiteLLMAuth' -State FAIL -Message ('Unauthenticated request returned HTTP {0} instead of 401/403.' -f $unauthenticatedStatus) -ExitCode 11 }
-    $secureKey = Get-ESILiteLLMApiKey -ProgramDataRoot $cfg.ProgramDataRoot
+    if ($unauthenticatedStatus -notin @(401,403)) { return Format-ESIValidationResult -Name 'ApiGatewayAuth' -State FAIL -Message ('Unauthenticated request returned HTTP {0} instead of 401/403.' -f $unauthenticatedStatus) -ExitCode 11 }
+    $secureKey = Get-ESIApiGatewayApiKey -ProgramDataRoot $cfg.ProgramDataRoot
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
     try {
         $headers = @{ Authorization = 'Bearer ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
         $authenticatedStatus = Get-ESIHttpStatusCode -ScriptBlock { Invoke-WebRequest -Uri $modelsUri -Headers $headers -Method Get -UseBasicParsing -ErrorAction Stop }
     }
     finally { if ($bstr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) } }
-    if ($authenticatedStatus -ge 400) { return Format-ESIValidationResult -Name 'LiteLLMAuth' -State FAIL -Message ('Authenticated request returned HTTP {0}.' -f $authenticatedStatus) -ExitCode 11 }
-    Format-ESIValidationResult -Name 'LiteLLMAuth' -State PASS -Message 'LiteLLM rejects unauthenticated requests and accepts authenticated requests.'
+    if ($authenticatedStatus -ge 400) { return Format-ESIValidationResult -Name 'ApiGatewayAuth' -State FAIL -Message ('Authenticated request returned HTTP {0}.' -f $authenticatedStatus) -ExitCode 11 }
+    Format-ESIValidationResult -Name 'ApiGatewayAuth' -State PASS -Message 'The API Gateway rejects unauthenticated requests and accepts authenticated requests.'
 }
 
-function Test-ESILiteLLMModelGating {
+function Test-ESIApiGatewayModelGating {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][psobject]$Config)
     $cfg = Get-ESIResolvedConfig -Config $Config
     $aliases = @(Get-ESIApprovedModelAliases -ProgramDataRoot $cfg.ProgramDataRoot)
-    $secureKey = Get-ESILiteLLMApiKey -ProgramDataRoot $cfg.ProgramDataRoot
+    $secureKey = Get-ESIApiGatewayApiKey -ProgramDataRoot $cfg.ProgramDataRoot
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
     try {
         $headers = @{ Authorization = 'Bearer ' + [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
-        $modelsUri = Join-ESIUri -BaseUri ([string]$cfg.LiteLLMEndpoint) -RelativePath '/v1/models'
+        $modelsUri = Join-ESIUri -BaseUri ([string]$cfg.ApiGatewayEndpoint) -RelativePath '/v1/models'
         $published = @(((Invoke-WebRequest -Uri $modelsUri -Headers $headers -Method Get -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop).Content | ConvertFrom-Json).data | ForEach-Object { $_.id })
         $missing = @($aliases | Where-Object { $published -cnotcontains $_ })
-        if ($missing.Count -gt 0) { return Format-ESIValidationResult -Name 'LiteLLMModelGating' -State FAIL -Message ('Approved aliases missing from /v1/models: {0}' -f ($missing -join ', ')) -ExitCode 10 }
+        if ($missing.Count -gt 0) { return Format-ESIValidationResult -Name 'ApiGatewayModelGating' -State FAIL -Message ('Approved aliases missing from /v1/models: {0}' -f ($missing -join ', ')) -ExitCode 10 }
         if ($published | Where-Object { $aliases -cnotcontains $_ }) {
-            return Format-ESIValidationResult -Name 'LiteLLMModelGating' -State FAIL -Message 'The gateway listed an unapproved model alias.' -ExitCode 10
+            return Format-ESIValidationResult -Name 'ApiGatewayModelGating' -State FAIL -Message 'The gateway listed an unapproved model alias.' -ExitCode 10
         }
         $invalidBody = '{"model":"validation-' + [guid]::NewGuid().ToString('N') + '","messages":[{"role":"user","content":"ping"}],"max_tokens":1}'
-        $invalidUri = Join-ESIUri -BaseUri ([string]$cfg.LiteLLMEndpoint) -RelativePath '/v1/chat/completions'
+        $invalidUri = Join-ESIUri -BaseUri ([string]$cfg.ApiGatewayEndpoint) -RelativePath '/v1/chat/completions'
         $invalidStatus = Get-ESIHttpStatusCode -ScriptBlock { Invoke-WebRequest -Uri $invalidUri -Headers $headers -Method Post -ContentType 'application/json' -Body $invalidBody -UseBasicParsing -TimeoutSec 15 -ErrorAction Stop }
-        if ($invalidStatus -notin @(400,403,404,422)) { return Format-ESIValidationResult -Name 'LiteLLMModelGating' -State FAIL -Message ('Unexpected HTTP {0} when testing a non-approved model alias.' -f $invalidStatus) -ExitCode 10 }
+        if ($invalidStatus -notin @(400,403,404,422)) { return Format-ESIValidationResult -Name 'ApiGatewayModelGating' -State FAIL -Message ('Unexpected HTTP {0} when testing a non-approved model alias.' -f $invalidStatus) -ExitCode 10 }
     }
     finally { if ($bstr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) } }
-    Format-ESIValidationResult -Name 'LiteLLMModelGating' -State PASS -Message 'LiteLLM exposes approved aliases only and rejects arbitrary model names.'
+    Format-ESIValidationResult -Name 'ApiGatewayModelGating' -State PASS -Message 'The API Gateway exposes approved aliases only and rejects arbitrary model names.'
 }
 
 function Test-ESIFirewallRulesPresent {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][psobject]$Config)
     $cfg = Get-ESIResolvedConfig -Config $Config
-    $status = Test-ESIFirewallRules -Prefix ([string]$cfg.FirewallRulePrefix)
+    $port = Get-ESIApiGatewayPort -Endpoint $cfg.ApiGatewayEndpoint
+    $status = Test-ESIFirewallRules -Prefix ([string]$cfg.FirewallRulePrefix) -Port $port
     $failures = @($status.GetEnumerator() | Where-Object { $_.Value.State -eq 'FAIL' })
     if ($failures.Count -gt 0) { return Format-ESIValidationResult -Name 'FirewallRules' -State FAIL -Message ('Missing firewall rules: {0}' -f (($failures | ForEach-Object { $_.Key }) -join ', ')) -ExitCode 10 }
     Format-ESIValidationResult -Name 'FirewallRules' -State WARN -Message 'Expected firewall rules are present. Loopback binding remains the primary isolation control.'
@@ -302,8 +307,8 @@ function Invoke-ESIFullValidation {
         Test-ESIServiceAccountValid -Config $cfg
         Test-ESIServicesRunning -Config $cfg
         Test-ESIEndpointBinding -Config $cfg
-        Test-ESILiteLLMAuth -Config $cfg
-        Test-ESILiteLLMModelGating -Config $cfg
+        Test-ESIApiGatewayAuth -Config $cfg
+        Test-ESIApiGatewayModelGating -Config $cfg
         Test-ESIFirewallRulesPresent -Config $cfg
         Test-ESIRuntimePullPolicy -Config $cfg
     )
@@ -312,5 +317,5 @@ function Invoke-ESIFullValidation {
     [pscustomobject]@{ OverallState = $overallState; ExitCode = $exitCode; Results = $results }
 }
 
-Export-ModuleMember -Function Test-ESIPackageVersion, Test-ESIDirectories, Test-ESIServiceAccountValid, Test-ESIServicesRunning, Test-ESIEndpointBinding, Test-ESILiteLLMAuth, Test-ESILiteLLMModelGating, Test-ESIFirewallRulesPresent, Test-ESIRuntimePullPolicy, Invoke-ESIFullValidation, Format-ESIValidationResult
+Export-ModuleMember -Function Test-ESIPackageVersion, Test-ESIDirectories, Test-ESIServiceAccountValid, Test-ESIServicesRunning, Test-ESIEndpointBinding, Test-ESIApiGatewayAuth, Test-ESIApiGatewayModelGating, Test-ESIFirewallRulesPresent, Test-ESIRuntimePullPolicy, Invoke-ESIFullValidation, Format-ESIValidationResult
 Export-ModuleMember -Function Get-ESIManagedRuntimeCheck, Test-ESIManagedInference

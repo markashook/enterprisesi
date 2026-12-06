@@ -75,10 +75,10 @@ Describe 'Install - Required modules' {
 }
 
 Describe 'Install - Config validation' {
-    It 'Valid fixture passes LiteLLM loopback and MistralRS network checks' {
+    It 'Valid fixture passes ApiGateway loopback and InferenceRuntime network checks' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.LiteLLMEndpoint | Should -Match '^http://127\.'
-        $config.MistralRSEndpoint | Should -Be 'http://EnterpriseSI-MistralRS:1234'
+        $config.ApiGatewayEndpoint | Should -Match '^http://127\.'
+        $config.InferenceRuntimeEndpoint | Should -Be 'http://EnterpriseSI-InferenceRuntime:1234'
     }
 
     It 'Valid fixture has RuntimeModelPullsEnabled = false' {
@@ -86,9 +86,9 @@ Describe 'Install - Config validation' {
         $config.RuntimeModelPullsEnabled | Should -Be $false
     }
 
-    It 'Valid fixture has RequireLiteLLMApiKey = true' {
+    It 'Valid fixture has RequireApiGatewayApiKey = true' {
         $config = Get-Content $ValidFixture -Raw | ConvertFrom-Json
-        $config.RequireLiteLLMApiKey | Should -Be $true
+        $config.RequireApiGatewayApiKey | Should -Be $true
     }
 }
 
@@ -139,36 +139,36 @@ Describe 'Install - Offline model configuration' {
         $dataRoot = Join-Path $root 'Program Data'
         $package = Join-Path $root 'Package'
         $packageConfig = New-Item -ItemType Directory -Path (Join-Path $package 'config') -Force
-        Copy-Item (Join-Path $RepoRoot 'config/litellm.shared.yaml') $packageConfig.FullName
-        $gatewaySettings = Join-Path $packageConfig.FullName 'litellm.shared.yaml'
+        Copy-Item (Join-Path $RepoRoot 'config/api-gateway.shared.yaml') $packageConfig.FullName
+        $gatewaySettings = Join-Path $packageConfig.FullName 'api-gateway.shared.yaml'
         $approved = Join-Path $packageConfig.FullName 'approved-models.example.json'
         Set-Content -LiteralPath $approved -Value '{"Models":[{"Alias":"approved-chat","ModelDirectory":"chat-checkpoint","Enabled":true},{"Alias":"disabled","ModelDirectory":"absent","Enabled":false}]}'
         $checkpoint = New-Item -ItemType Directory -Path (Join-Path $dataRoot 'Models/chat-checkpoint') -Force
         foreach ($file in @('config.json', 'tokenizer.json', 'model.safetensors')) {
             Set-Content -LiteralPath (Join-Path $checkpoint.FullName $file) -Value 'synthetic fixture'
         }
-        $sidecar = Join-Path $checkpoint.FullName 'mistralrs.json'
+        $sidecar = Join-Path $checkpoint.FullName 'inference-settings.json'
         Set-Content -LiteralPath $sidecar -Value '{"isq":"Q4K","dtype":"f32","max_model_len":4096}'
         $config = [pscustomobject]@{
             ProgramDataRoot = $dataRoot
-            MistralRSEndpoint = 'http://EnterpriseSI-MistralRS:1234'
-            MistralRSDevice = 'cpu'
+            InferenceRuntimeEndpoint = 'http://EnterpriseSI-InferenceRuntime:1234'
+            InferenceRuntimeDevice = 'cpu'
         }
         $generated = Join-Path $dataRoot 'State/RuntimeConfig'
-        $gatewayPath = Join-Path $generated 'litellm.config.yaml'
-        $runtimePath = Join-Path $generated 'mistralrs.toml'
+        $gatewayPath = Join-Path $generated 'api-gateway.config.yaml'
+        $runtimePath = Join-Path $generated 'inference-runtime.toml'
     }
 
-    It 'renders the same local model for mistral.rs and its approved gateway alias' {
+    It 'renders the same local model for the Inference Runtime and its approved gateway alias' {
         $rendered = New-ESIModelConfiguration -Config $config -ApprovedModelsPath $approved -GatewaySettingsPath $gatewaySettings
-        $rendered.MistralRSEnabled | Should -BeTrue
+        $rendered.InferenceRuntimeEnabled | Should -BeTrue
         Write-ESIModelConfiguration -Directory $generated -Configuration $rendered
         $output = [IO.File]::ReadAllText($gatewayPath)
-        $shared = [IO.File]::ReadAllText((Join-Path $RepoRoot 'config/litellm.shared.yaml'))
+        $shared = [IO.File]::ReadAllText((Join-Path $RepoRoot 'config/api-gateway.shared.yaml'))
         $output.EndsWith($shared, [StringComparison]::Ordinal) | Should -BeTrue
         $output | Should -Match 'model_name: "approved-chat"'
         $output | Should -Match 'model: "openai//models/chat-checkpoint"'
-        $output | Should -Match 'api_base: "http://EnterpriseSI-MistralRS:1234/v1"'
+        $output | Should -Match 'api_base: "http://EnterpriseSI-InferenceRuntime:1234/v1"'
         $output | Should -Not -Match 'model_name: "disabled"'
         $runtime = Get-Content -LiteralPath $runtimePath -Raw
         $runtime | Should -Match 'model_id = "/models/chat-checkpoint"'
@@ -183,19 +183,31 @@ Describe 'Install - Offline model configuration' {
     It 'seeds operator settings and keeps all image variants for startup selection' {
         $config = Read-ESIPackageConfig -Path (Join-Path $RepoRoot 'config/enterprisesi.package.json')
         $config.ProgramDataRoot = $dataRoot
+        $config.ApiGatewayEndpoint = 'http://127.0.0.1:4300'
         $brokerPath = Write-ESIRuntimeBrokerConfig -Config $config -ProgramDataRoot $dataRoot -PackageRoot $package
         $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
-        $broker.mistralrs_images.cpu.reference | Should -Be $config.MistralRSImageReference
-        $broker.mistralrs_images.'cuda-ada'.reference | Should -Be $config.MistralRSCudaAdaImageReference
-        $broker.mistralrs_images.'cuda-blackwell'.tar | Should -Be (Join-Path $config.InstallRoot $config.MistralRSCudaBlackwellImageTarRelativePath)
-        (Get-Content -LiteralPath $broker.mistralrs_device_path -Raw | ConvertFrom-Json).device | Should -Be 'cpu'
+        $broker.api_gateway_port | Should -Be 4300
+        $broker.inference_runtime_images.cpu.reference | Should -Be $config.InferenceRuntimeImageReference
+        $broker.inference_runtime_images.'cuda-ampere'.reference | Should -Be $config.InferenceRuntimeCudaAmpereImageReference
+        $broker.inference_runtime_images.'cuda-ampere'.tar | Should -Be (Join-Path $config.InstallRoot $config.InferenceRuntimeCudaAmpereImageTarRelativePath)
+        $broker.inference_runtime_images.'cuda-ada'.reference | Should -Be $config.InferenceRuntimeCudaAdaImageReference
+        $broker.inference_runtime_images.'cuda-blackwell'.tar | Should -Be (Join-Path $config.InstallRoot $config.InferenceRuntimeCudaBlackwellImageTarRelativePath)
+        (Get-Content -LiteralPath $broker.inference_runtime_device_path -Raw | ConvertFrom-Json).device | Should -Be 'cpu'
 
-        Set-Content -LiteralPath $broker.mistralrs_device_path -Value '{"device":"cuda-ada"}'
+        Set-Content -LiteralPath $broker.inference_runtime_device_path -Value '{"device":"cuda-ada"}'
         $installedApprovals = Join-Path $dataRoot 'Config/approved-models.json'
         Set-Content -LiteralPath $installedApprovals -Value '{"Models":[]}'
         $null = Write-ESIRuntimeBrokerConfig -Config $config -ProgramDataRoot $dataRoot -PackageRoot $package
-        (Get-Content -LiteralPath $broker.mistralrs_device_path -Raw | ConvertFrom-Json).device | Should -Be 'cuda-ada'
+        (Get-Content -LiteralPath $broker.inference_runtime_device_path -Raw | ConvertFrom-Json).device | Should -Be 'cuda-ada'
         Get-Content -LiteralPath $installedApprovals -Raw | Should -Match '"Models":\[\]'
+    }
+
+    It 'renders Ampere as a CUDA startup mode' {
+        $installedConfig = New-Item -Path (Join-Path $dataRoot 'Config') -ItemType Directory -Force
+        Copy-Item -LiteralPath $approved -Destination (Join-Path $installedConfig.FullName 'approved-models.json')
+        $startup = Join-Path $RepoRoot 'scripts/Initialize-EnterpriseSIRuntimeConfiguration.ps1'
+        & $startup -ProgramDataRoot $dataRoot -InferenceRuntimeContainerName 'EnterpriseSI-InferenceRuntime' -Device cuda-ampere -OutputDirectory $generated | Should -Be 'enabled'
+        Get-Content -LiteralPath $runtimePath -Raw | Should -Not -Match 'cpu = true'
     }
 
     It 'picks up sidecar and alias changes on the next startup render' {
@@ -203,12 +215,12 @@ Describe 'Install - Offline model configuration' {
         $installedApprovals = Join-Path $installedConfig.FullName 'approved-models.json'
         Copy-Item -LiteralPath $approved -Destination $installedApprovals
         $startup = Join-Path $RepoRoot 'scripts/Initialize-EnterpriseSIRuntimeConfiguration.ps1'
-        & $startup -ProgramDataRoot $dataRoot -MistralRSContainerName 'EnterpriseSI-MistralRS' -Device cpu -OutputDirectory $generated | Should -Be 'enabled'
+        & $startup -ProgramDataRoot $dataRoot -InferenceRuntimeContainerName 'EnterpriseSI-InferenceRuntime' -Device cpu -OutputDirectory $generated | Should -Be 'enabled'
         Get-Content -LiteralPath $runtimePath -Raw | Should -Match 'cpu = true'
 
         Set-Content -LiteralPath $sidecar -Value '{"isq":"Q8_0","max_model_len":2048}'
         Set-Content -LiteralPath $installedApprovals -Value '{"Models":[{"Alias":"updated-chat","ModelDirectory":"chat-checkpoint","Enabled":true}]}'
-        & $startup -ProgramDataRoot $dataRoot -MistralRSContainerName 'EnterpriseSI-MistralRS' -Device cuda-blackwell -OutputDirectory $generated | Should -Be 'enabled'
+        & $startup -ProgramDataRoot $dataRoot -InferenceRuntimeContainerName 'EnterpriseSI-InferenceRuntime' -Device cuda-blackwell -OutputDirectory $generated | Should -Be 'enabled'
         $runtime = Get-Content -LiteralPath $runtimePath -Raw
         $runtime | Should -Match 'isq = "Q8_0"'
         $runtime | Should -Match 'max_model_len = 2048'
@@ -216,10 +228,35 @@ Describe 'Install - Offline model configuration' {
         Get-Content -LiteralPath $gatewayPath -Raw | Should -Match 'model_name: "updated-chat"'
     }
 
+    It 'keeps a checkpoint with the previous sidecar filename usable' {
+        Rename-Item -LiteralPath $sidecar -NewName 'mistralrs.json'
+        $rendered = New-ESIModelConfiguration -Config $config -ApprovedModelsPath $approved -GatewaySettingsPath $gatewaySettings
+        ($rendered.InferenceRuntimeToml -join "`n") | Should -Match 'isq = "Q4K"'
+
+        Set-Content -LiteralPath $sidecar -Value '{"isq":"Q8_0"}'
+        $rendered = New-ESIModelConfiguration -Config $config -ApprovedModelsPath $approved -GatewaySettingsPath $gatewaySettings
+        ($rendered.InferenceRuntimeToml -join "`n") | Should -Match 'isq = "Q8_0"'
+    }
+
+    It 'carries forward the previous device setting and selects the existing gateway key path' {
+        $config = Read-ESIPackageConfig -Path (Join-Path $RepoRoot 'config/enterprisesi.package.json')
+        $config.ProgramDataRoot = $dataRoot
+        New-Item -ItemType Directory -Path (Join-Path $dataRoot 'Config'), (Join-Path $dataRoot 'Secrets') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $dataRoot 'Config/mistralrs-device.json') -Value '{"device":"cuda-blackwell"}'
+        $legacyKey = Join-Path $dataRoot 'Secrets/litellm-master-key.txt'
+        Set-Content -LiteralPath $legacyKey -Value 'synthetic-legacy-key'
+
+        $brokerPath = Write-ESIRuntimeBrokerConfig -Config $config -ProgramDataRoot $dataRoot -PackageRoot $package
+        $broker = Get-Content -LiteralPath $brokerPath -Raw | ConvertFrom-Json
+        (Get-Content -LiteralPath $broker.inference_runtime_device_path -Raw | ConvertFrom-Json).device | Should -Be 'cuda-blackwell'
+        Get-ESIApiGatewayKeyPath -ProgramDataRoot $dataRoot | Should -Be $legacyKey
+        $broker.api_gateway_key_path | Should -Be (Get-ESIApiGatewayKeyPath -ProgramDataRoot $dataRoot -ForWrite)
+    }
+
     It 'renders an empty gateway before any checkpoint is enabled' {
         Set-Content -LiteralPath $approved -Value '{"Models":[]}'
         $rendered = New-ESIModelConfiguration -Config $config -ApprovedModelsPath $approved -GatewaySettingsPath $gatewaySettings
-        $rendered.MistralRSEnabled | Should -BeFalse
+        $rendered.InferenceRuntimeEnabled | Should -BeFalse
         Write-ESIModelConfiguration -Directory $generated -Configuration $rendered
         Get-Content -LiteralPath $gatewayPath -Raw | Should -Match 'model_list: \[\]'
     }

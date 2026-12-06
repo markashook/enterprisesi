@@ -8,8 +8,8 @@
 
 ## Managed MECM/WSLC contract
 
-- Windows hosts the EnterpriseSI-Manager management service, service identity, permissions, and firewall policy. The model runtime and API gateway run in WSLC containers. Keep install, repair, uninstall, detection, and validation consistent across [scripts](scripts/) and [MECM packaging](packaging/mecm/).
-- Publish the authenticated API gateway only on host loopback at 127.0.0.1:4000. Keep the model runtime on the internal WSLC network and route only approved model aliases. Install and repair consume the same [gateway settings](config/litellm.shared.yaml).
+- Windows hosts the [`EnterpriseSI-Manager`](./docs/engineering/architecture.md#manager-service) management service, service identity, permissions, and firewall policy. The [Inference Runtime](./docs/engineering/architecture.md#inference-runtime) and [API Gateway](./docs/engineering/architecture.md#api-gateway) run in WSLC containers. Keep install, repair, uninstall, detection, and validation consistent across [scripts](scripts/) and [MECM packaging](packaging/mecm/).
+- Publish the authenticated [API Gateway](./docs/engineering/architecture.md#api-gateway) only on host loopback at the port configured by `ApiGatewayEndpoint`. The default is `127.0.0.1:4000`. Keep the [Inference Runtime](./docs/engineering/architecture.md#inference-runtime) on the internal WSLC network and route only approved model aliases. Install and repair consume the same [shared settings](config/api-gateway.shared.yaml) for the [API Gateway](./docs/engineering/architecture.md#api-gateway).
 - Use the bundled WSL installer and local Windows feature content. Preserve restart handling and default ProgramData and distro retention. Model files are delivered separately through the [offline model policy](docs/admin/model-policy.md).
 - Keep the [architecture](docs/engineering/architecture.md) and affected operating instructions aligned when changing these contracts.
 

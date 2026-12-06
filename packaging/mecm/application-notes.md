@@ -3,9 +3,9 @@
 ## Overview
 
 This document describes how to configure the EnterpriseSI Local Runtime and Gateway as a MECM/SCCM application.
-The production package uses one `EnterpriseSI-Manager` Windows service, a
+The production package uses one [`EnterpriseSI-Manager`](../../docs/engineering/architecture.md#manager-service) Windows service, a
 service-account-owned Ubuntu WSLC distro, a dedicated internal WSLC network,
-and a loopback-only API gateway endpoint on port 4000.
+and a loopback-only [API Gateway](../../docs/engineering/architecture.md#api-gateway) endpoint on the configured port. The default is `127.0.0.1:4000`. [Package configuration](../../docs/admin/configuration.md)
 
 ## Application Type
 
@@ -58,7 +58,7 @@ The detection method outputs `"Installed"` and exits 0 if the application is det
 | Name                | EnterpriseSI Local Runtime and Gateway             |
 | Publisher           | EnterpriseSI                                       |
 | Software version    | See VERSION file in package source                 |
-| Category            | Developer Tools / Language Model Runtime                                  |
+| Category            | Developer Tools / Language [Inference Runtime](../../docs/engineering/architecture.md#inference-runtime)                                  |
 | Maximum allowed run time | 60 minutes                                   |
 | Estimated installation time | 10 minutes                              |
 
@@ -111,7 +111,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Enterpris
 
 - **Windows Firewall loopback enforcement:** Windows Firewall cannot guarantee per-process isolation for all loopback traffic. The primary protection is the loopback-only service binding. See `docs/admin/firewall.md` for details.
 - **Local administrator bypass:** Local administrators can bypass all workstation-local controls. This package is not a substitute for enterprise-level network controls.
-- **WSLC readiness:** A running Windows broker service does not establish authenticated inference. Validate the gateway and run a chat with an approved offline model.
+- **WSLC readiness:** A running [Manager Service](../../docs/engineering/architecture.md#manager-service) does not establish authenticated inference. Validate the [API Gateway](../../docs/engineering/architecture.md#api-gateway) and run a chat with an approved offline model.
 
 ## Troubleshooting
 

@@ -18,7 +18,7 @@ Build a verified release ZIP after recording approved pins and hashes and stagin
 .\packaging\Build-Package.ps1 -Release
 ```
 
-CI checks the managed endpoints, the offline policy, PowerShell scripts, and the Pester suite. The packaging tests assemble a fixture ZIP with synthetic dependencies. Stage approved digests and tar hashes for all three mistral.rs images (CPU, CUDA Ada, and CUDA workstation Blackwell) and LiteLLM. Smoke-test the offline package and authenticated inference for each device mode on compatible Windows workstations before publication.
+CI checks the managed endpoints, the offline policy, PowerShell scripts, and the Pester suite. The packaging tests assemble a fixture ZIP with synthetic dependencies. Stage approved digests and archive hashes for the [API Gateway](../engineering/architecture.md#api-gateway) and every [Inference Runtime](../engineering/architecture.md#inference-runtime) image in the dependency lock. Smoke-test the offline package and authenticated inference for each device mode on compatible Windows workstations before publication.
 
 ## Contents
 

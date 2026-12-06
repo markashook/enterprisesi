@@ -150,21 +150,22 @@ jobs:
           $config = Get-Content 'config\enterprisesi.package.json' -Raw | ConvertFrom-Json
           $failed = $false
 
-          $expectedGateway = 'http://127.0.0.1:4000'
-          $expectedBackend = "http://$($config.MistralRSContainerName):1234"
+          Import-Module '.\scripts\modules\EnterpriseSI.Config.psm1'
+          $expectedBackend = "http://$($config.InferenceRuntimeContainerName):1234"
 
-          if ($config.LiteLLMEndpoint -ne $expectedGateway) {
-            Write-Host "FAIL: LiteLLMEndpoint must match the WSLC broker's loopback binding ($expectedGateway)"
+          try {
+            $gatewayPort = Get-ESIApiGatewayPort -Endpoint $config.ApiGatewayEndpoint
+            Write-Host "PASS: ApiGatewayEndpoint uses host loopback on port $gatewayPort"
+          } catch {
+            Write-Host "FAIL: $($_.Exception.Message)"
             $failed = $true
-          } else {
-            Write-Host "PASS: LiteLLMEndpoint uses the host loopback binding"
           }
 
-          if ($config.MistralRSEndpoint -ne $expectedBackend) {
-            Write-Host "FAIL: MistralRSEndpoint must use the internal WSLC container address ($expectedBackend)"
+          if ($config.InferenceRuntimeEndpoint -ne $expectedBackend) {
+            Write-Host "FAIL: InferenceRuntimeEndpoint must use the internal WSLC container address ($expectedBackend)"
             $failed = $true
           } else {
-            Write-Host "PASS: MistralRSEndpoint uses the internal WSLC container address"
+            Write-Host "PASS: InferenceRuntimeEndpoint uses the internal WSLC container address"
           }
 
           # RuntimeModelPullsEnabled must be false by default
@@ -175,12 +176,12 @@ jobs:
             Write-Host "PASS: RuntimeModelPullsEnabled is false"
           }
 
-          # RequireLiteLLMApiKey must be true by default
-          if ($config.RequireLiteLLMApiKey -ne $true) {
-            Write-Host "FAIL: RequireLiteLLMApiKey must default to true"
+          # RequireApiGatewayApiKey must be true by default
+          if ($config.RequireApiGatewayApiKey -ne $true) {
+            Write-Host "FAIL: RequireApiGatewayApiKey must default to true"
             $failed = $true
           } else {
-            Write-Host "PASS: RequireLiteLLMApiKey is true"
+            Write-Host "PASS: RequireApiGatewayApiKey is true"
           }
 
           if ($failed) { exit 1 }

@@ -9,12 +9,13 @@ function Get-ESIFirewallRuleDefinitions {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-'
+        [string]$Prefix = 'EnterpriseSI-',
+        [ValidateRange(1, 65535)][int]$Port = 4000
     )
 
     $rules = @(
-        [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to LiteLLM. Loopback binding remains the primary protection.' },
-        [ordered]@{ Name = $Prefix + 'LiteLLM-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '4000'; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to LiteLLM.' }
+        [ordered]@{ Name = $Prefix + 'ApiGateway-Inbound-Block-NonLoopback'; Direction = 'Inbound'; Action = 'Block'; Protocol = 'TCP'; LocalPort = [string]$Port; RemoteAddress = 'Any'; Description = 'Block non-loopback inbound traffic to the API Gateway. Loopback binding remains the primary protection.' },
+        [ordered]@{ Name = $Prefix + 'ApiGateway-Inbound-Allow-Loopback'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = [string]$Port; RemoteAddress = '127.0.0.1'; Description = 'Allow loopback traffic to the API Gateway.' }
     )
 
     return $rules
@@ -25,11 +26,16 @@ function New-ESIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-'
+        [string]$Prefix = 'EnterpriseSI-',
+        [ValidateRange(1, 65535)][int]$Port = 4000
     )
 
-    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix)) {
-        if (-not (Get-NetFirewallRule -DisplayName $definition.Name -ErrorAction SilentlyContinue)) {
+    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix -Port $Port)) {
+        $rule = Get-NetFirewallRule -DisplayName $definition.Name -ErrorAction SilentlyContinue
+        if ($rule) {
+            $rule | Get-NetFirewallPortFilter | Set-NetFirewallPortFilter -LocalPort $definition.LocalPort -ErrorAction Stop | Out-Null
+        }
+        else {
             $splat = @{
                 DisplayName = $definition.Name
                 Direction   = $definition.Direction
@@ -60,7 +66,20 @@ function New-ESIFirewallRules {
         }
     }
 
+    Remove-ESILegacyApiGatewayFirewallRules -Prefix $Prefix
     return $true
+}
+
+function Remove-ESILegacyApiGatewayFirewallRules {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Prefix)
+
+    foreach ($suffix in @('LiteLLM-Inbound-Block-NonLoopback', 'LiteLLM-Inbound-Allow-Loopback')) {
+        $name = $Prefix + $suffix
+        if (Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue) {
+            Remove-NetFirewallRule -Name $name -ErrorAction Stop | Out-Null
+        }
+    }
 }
 
 function Test-ESIFirewallRules {
@@ -68,14 +87,18 @@ function Test-ESIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-'
+        [string]$Prefix = 'EnterpriseSI-',
+        [ValidateRange(1, 65535)][int]$Port = 4000
     )
 
     $result = [ordered]@{}
-    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix)) {
+    foreach ($definition in (Get-ESIFirewallRuleDefinitions -Prefix $Prefix -Port $Port)) {
         $rule = Get-NetFirewallRule -DisplayName $definition.Name -ErrorAction SilentlyContinue
         if ($null -eq $rule) {
             $result[$definition.Name] = [pscustomobject]@{ State = 'FAIL'; Message = 'Firewall rule is missing.' }
+        }
+        elseif (@($rule | Get-NetFirewallPortFilter | ForEach-Object LocalPort) -notcontains $definition.LocalPort) {
+            $result[$definition.Name] = [pscustomobject]@{ State = 'FAIL'; Message = "Firewall rule must use TCP port $Port." }
         }
         else {
             $result[$definition.Name] = [pscustomobject]@{ State = 'PASS'; Message = 'Firewall rule is present.' }
@@ -94,16 +117,17 @@ function Repair-ESIFirewallRules {
     param(
         [Parameter()]
         [ValidateNotNullOrEmpty()]
-        [string]$Prefix = 'EnterpriseSI-'
+        [string]$Prefix = 'EnterpriseSI-',
+        [ValidateRange(1, 65535)][int]$Port = 4000
     )
 
-    $status = Test-ESIFirewallRules -Prefix $Prefix
+    $status = Test-ESIFirewallRules -Prefix $Prefix -Port $Port
     $missing = @($status.GetEnumerator() | Where-Object { $_.Key -ne 'LoopbackIsolationNote' -and $_.Value.State -eq 'FAIL' })
     if ($missing.Count -gt 0) {
-        New-ESIFirewallRules -Prefix $Prefix | Out-Null
+        New-ESIFirewallRules -Prefix $Prefix -Port $Port | Out-Null
     }
 
-    return (Test-ESIFirewallRules -Prefix $Prefix)
+    return (Test-ESIFirewallRules -Prefix $Prefix -Port $Port)
 }
 
 function Remove-ESIFirewallRules {
@@ -122,4 +146,4 @@ function Remove-ESIFirewallRules {
     return $true
 }
 
-Export-ModuleMember -Function New-ESIFirewallRules, Test-ESIFirewallRules, Repair-ESIFirewallRules, Remove-ESIFirewallRules
+Export-ModuleMember -Function New-ESIFirewallRules, Test-ESIFirewallRules, Repair-ESIFirewallRules, Remove-ESIFirewallRules, Remove-ESILegacyApiGatewayFirewallRules

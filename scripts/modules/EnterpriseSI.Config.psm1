@@ -13,21 +13,23 @@ $script:ESIRequiredConfigFields = @(
     'WslDistroName',
     'WSLCNetworkName',
     'RuntimeAuthorizedGroup',
-    'MistralRSImageReference',
-    'MistralRSCudaAdaImageReference',
-    'MistralRSCudaBlackwellImageReference',
-    'LiteLLMImageReference',
+    'InferenceRuntimeImageReference',
+    'InferenceRuntimeCudaAmpereImageReference',
+    'InferenceRuntimeCudaAdaImageReference',
+    'InferenceRuntimeCudaBlackwellImageReference',
+    'ApiGatewayImageReference',
     'WslInstallerRelativePath',
     'UbuntuRootfsRelativePath',
-    'MistralRSImageTarRelativePath',
-    'MistralRSCudaAdaImageTarRelativePath',
-    'MistralRSCudaBlackwellImageTarRelativePath',
-    'LiteLLMImageTarRelativePath',
-    'MistralRSContainerName',
-    'MistralRSDevice',
-    'LiteLLMServiceName',
-    'MistralRSEndpoint',
-    'LiteLLMEndpoint',
+    'InferenceRuntimeImageTarRelativePath',
+    'InferenceRuntimeCudaAmpereImageTarRelativePath',
+    'InferenceRuntimeCudaAdaImageTarRelativePath',
+    'InferenceRuntimeCudaBlackwellImageTarRelativePath',
+    'ApiGatewayImageTarRelativePath',
+    'InferenceRuntimeContainerName',
+    'InferenceRuntimeDevice',
+    'ApiGatewayContainerName',
+    'InferenceRuntimeEndpoint',
+    'ApiGatewayEndpoint',
     'FirewallRulePrefix'
 )
 
@@ -44,34 +46,37 @@ function Get-ESIConfigPath {
     }
 }
 
-function Test-ESILoopbackUri {
+function Get-ESIApiGatewayKeyPath {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory = $true)]
-        [ValidateNotNullOrEmpty()]
-        [string]$UriString
+        [Parameter(Mandatory = $true)][string]$ProgramDataRoot,
+        [switch]$ForWrite
     )
 
-    $uri = $null
-    if (-not [System.Uri]::TryCreate($UriString, [System.UriKind]::Absolute, [ref]$uri)) {
-        return $false
+    $directory = Join-Path $ProgramDataRoot 'Secrets'
+    $path = Join-Path $directory 'api-gateway-master-key.txt'
+    if (-not $ForWrite -and -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        $legacyPath = Join-Path $directory 'litellm-master-key.txt'
+        if (Test-Path -LiteralPath $legacyPath -PathType Leaf) { return $legacyPath }
     }
+    return $path
+}
 
-    if ($uri.Scheme -notin @('http', 'https')) {
-        return $false
+function Get-ESILegacyComponentNames {
+    'EnterpriseSI-Ollama'
+    'EnterpriseSI-MistralRS'
+    'EnterpriseSI-LiteLLM'
+}
+
+function Get-ESIApiGatewayPort {
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)][string]$Endpoint)
+
+    if ($Endpoint -notmatch '^http://127\.0\.0\.1:([0-9]{1,5})/?\z' -or
+        [int]$Matches[1] -lt 1 -or [int]$Matches[1] -gt 65535) {
+        throw 'ApiGatewayEndpoint must be http://127.0.0.1:<port> with a port from 1 to 65535.'
     }
-
-    if ($uri.Host -eq 'localhost') {
-        return $true
-    }
-
-    $address = $null
-    if (-not [System.Net.IPAddress]::TryParse($uri.Host, [ref]$address)) {
-        return $false
-    }
-
-    $bytes = $address.GetAddressBytes()
-    return ($address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and $bytes[0] -eq 127)
+    return [int]$Matches[1]
 }
 
 function Test-ESIConfigValid {
@@ -105,20 +110,25 @@ function Test-ESIConfigValid {
         return $false
     }
 
-    if (-not (Test-ESILoopbackUri -UriString ([string]$Config.LiteLLMEndpoint))) {
-        Write-Verbose 'LiteLLMEndpoint must be loopback-only.'
+    try {
+        $null = Get-ESIApiGatewayPort -Endpoint $Config.ApiGatewayEndpoint
+    }
+    catch {
+        Write-Verbose $_.Exception.Message
         return $false
     }
 
-    if ($Config.MistralRSContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
-        $Config.MistralRSContainerName -in @($Config.LiteLLMServiceName, 'EnterpriseSI-Ollama') -or
-        $Config.MistralRSEndpoint -ne "http://$($Config.MistralRSContainerName):1234") {
-        Write-Verbose 'MistralRSEndpoint must use the internal WSLC container address on port 1234.'
+    $legacyNames = @(Get-ESILegacyComponentNames)
+    if ($Config.InferenceRuntimeContainerName -notmatch '^[a-zA-Z0-9][a-zA-Z0-9-]*$' -or
+        $Config.InferenceRuntimeContainerName -eq $Config.ApiGatewayContainerName -or
+        $Config.InferenceRuntimeContainerName -in $legacyNames -or $Config.ApiGatewayContainerName -in $legacyNames -or
+        $Config.InferenceRuntimeEndpoint -ne "http://$($Config.InferenceRuntimeContainerName):1234") {
+        Write-Verbose 'InferenceRuntimeEndpoint must use the internal WSLC container address on port 1234.'
         return $false
     }
 
-    if ($Config.MistralRSDevice -cnotin @('cpu', 'cuda-ada', 'cuda-blackwell')) {
-        Write-Verbose 'MistralRSDevice must be cpu, cuda-ada, or cuda-blackwell.'
+    if ($Config.InferenceRuntimeDevice -cnotin @('cpu', 'cuda-ampere', 'cuda-ada', 'cuda-blackwell')) {
+        Write-Verbose 'InferenceRuntimeDevice must be cpu, cuda-ampere, cuda-ada, or cuda-blackwell.'
         return $false
     }
 
@@ -166,13 +176,14 @@ function Copy-ESIManagedRuntimePayload {
 
     $files = [ordered]@{
         ([string]$Config.UbuntuRootfsRelativePath) = [string]$Config.UbuntuRootfsRelativePath
-        ([string]$Config.MistralRSImageTarRelativePath) = [string]$Config.MistralRSImageTarRelativePath
-        ([string]$Config.MistralRSCudaAdaImageTarRelativePath) = [string]$Config.MistralRSCudaAdaImageTarRelativePath
-        ([string]$Config.MistralRSCudaBlackwellImageTarRelativePath) = [string]$Config.MistralRSCudaBlackwellImageTarRelativePath
-        ([string]$Config.LiteLLMImageTarRelativePath) = [string]$Config.LiteLLMImageTarRelativePath
+        ([string]$Config.InferenceRuntimeImageTarRelativePath) = [string]$Config.InferenceRuntimeImageTarRelativePath
+        ([string]$Config.InferenceRuntimeCudaAmpereImageTarRelativePath) = [string]$Config.InferenceRuntimeCudaAmpereImageTarRelativePath
+        ([string]$Config.InferenceRuntimeCudaAdaImageTarRelativePath) = [string]$Config.InferenceRuntimeCudaAdaImageTarRelativePath
+        ([string]$Config.InferenceRuntimeCudaBlackwellImageTarRelativePath) = [string]$Config.InferenceRuntimeCudaBlackwellImageTarRelativePath
+        ([string]$Config.ApiGatewayImageTarRelativePath) = [string]$Config.ApiGatewayImageTarRelativePath
         'scripts\Initialize-EnterpriseSIRuntimeConfiguration.ps1' = 'scripts\Initialize-EnterpriseSIRuntimeConfiguration.ps1'
         'scripts\modules\EnterpriseSI.Config.psm1' = 'scripts\modules\EnterpriseSI.Config.psm1'
-        'config\litellm.shared.yaml' = 'config\litellm.shared.yaml'
+        'config\api-gateway.shared.yaml' = 'config\api-gateway.shared.yaml'
         'vendor\service-wrapper\EnterpriseSI-Manager.exe' = 'service-wrapper\EnterpriseSI-Manager.exe'
     }
     foreach ($relativePath in $files.Keys) {
@@ -205,7 +216,7 @@ function New-ESIModelConfiguration {
     $directories = @{}
     $modelsRoot = Join-Path $Config.ProgramDataRoot 'Models'
     $toml = @('command = "serve"', '', '[server]', 'host = "0.0.0.0"', 'port = 1234', 'no_ui = true')
-    $backendUrl = ConvertTo-Json -InputObject ($Config.MistralRSEndpoint + '/v1') -Compress
+    $backendUrl = ConvertTo-Json -InputObject ($Config.InferenceRuntimeEndpoint + '/v1') -Compress
     $modelLines = foreach ($model in $models) {
         if ($model.Alias -isnot [string] -or $model.Alias -notmatch '^[a-zA-Z0-9][a-zA-Z0-9_.-]*$' -or $aliases.ContainsKey($model.Alias)) {
             throw 'Each enabled model needs a unique Alias containing only letters, digits, dots, underscores, or hyphens.'
@@ -234,7 +245,11 @@ function New-ESIModelConfiguration {
         if ($files | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) {
             throw "Copy the checkpoint files directly into $checkpointPath."
         }
-        $sidecar = Join-Path $checkpointPath 'mistralrs.json'
+        $sidecar = Join-Path $checkpointPath 'inference-settings.json'
+        if (-not (Test-Path -LiteralPath $sidecar -PathType Leaf)) {
+            $legacySidecar = Join-Path $checkpointPath 'mistralrs.json'
+            if (Test-Path -LiteralPath $legacySidecar -PathType Leaf) { $sidecar = $legacySidecar }
+        }
         $modelSettings = Get-Content -LiteralPath $sidecar -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
         if ($modelSettings -isnot [pscustomobject]) {
             throw "Expected a JSON object in $sidecar."
@@ -269,7 +284,7 @@ function New-ESIModelConfiguration {
             $toml += '[models.quantization]'
             $toml += $quantization
         }
-        if ($Config.MistralRSDevice -eq 'cpu') {
+        if ($Config.InferenceRuntimeDevice -eq 'cpu') {
             $toml += '[models.device]', 'cpu = true'
         }
         $alias = ConvertTo-Json -InputObject ([string]$model.Alias) -Compress
@@ -291,9 +306,9 @@ function New-ESIModelConfiguration {
     }
 
     [pscustomobject]@{
-        MistralRSEnabled = $models.Count -gt 0
-        LiteLLMYaml = $modelList + [Environment]::NewLine + $settings
-        MistralRSToml = [string[]]$toml
+        InferenceRuntimeEnabled = $models.Count -gt 0
+        ApiGatewayYaml = $modelList + [Environment]::NewLine + $settings
+        InferenceRuntimeToml = [string[]]$toml
         ApprovedModelsJson = ConvertTo-Json -InputObject @{ Models = $models } -Depth 4
     }
 }
@@ -307,8 +322,8 @@ function Write-ESIModelConfiguration {
 
     New-Item -Path $directory -ItemType Directory -Force | Out-Null
     $encoding = [Text.UTF8Encoding]::new($false)
-    [IO.File]::WriteAllText((Join-Path $directory 'litellm.config.yaml'), $Configuration.LiteLLMYaml, $encoding)
-    [IO.File]::WriteAllLines((Join-Path $directory 'mistralrs.toml'), $Configuration.MistralRSToml, $encoding)
+    [IO.File]::WriteAllText((Join-Path $directory 'api-gateway.config.yaml'), $Configuration.ApiGatewayYaml, $encoding)
+    [IO.File]::WriteAllLines((Join-Path $directory 'inference-runtime.toml'), $Configuration.InferenceRuntimeToml, $encoding)
     [IO.File]::WriteAllText((Join-Path $directory 'approved-models.json'), $Configuration.ApprovedModelsJson, $encoding)
 }
 
@@ -326,15 +341,22 @@ function Write-ESIRuntimeBrokerConfig {
         [Parameter(Mandatory = $true)][string]$PackageRoot
     )
 
+    $apiGatewayPort = Get-ESIApiGatewayPort -Endpoint $Config.ApiGatewayEndpoint
     $configDirectory = Join-Path -Path $ProgramDataRoot -ChildPath 'Config'
     if (-not (Test-Path -LiteralPath $configDirectory -PathType Container)) {
         New-Item -Path $configDirectory -ItemType Directory -Force | Out-Null
     }
 
-    $devicePath = Join-Path $configDirectory 'mistralrs-device.json'
+    $devicePath = Join-Path $configDirectory 'inference-runtime-device.json'
     if (-not (Test-Path -LiteralPath $devicePath)) {
-        $deviceJson = ConvertTo-Json -InputObject @{ device = $Config.MistralRSDevice }
-        [IO.File]::WriteAllText($devicePath, $deviceJson, [Text.UTF8Encoding]::new($false))
+        $legacyDevicePath = Join-Path $configDirectory 'mistralrs-device.json'
+        if (Test-Path -LiteralPath $legacyDevicePath -PathType Leaf) {
+            Copy-Item -LiteralPath $legacyDevicePath -Destination $devicePath -ErrorAction Stop
+        }
+        else {
+            $deviceJson = ConvertTo-Json -InputObject @{ device = $Config.InferenceRuntimeDevice }
+            [IO.File]::WriteAllText($devicePath, $deviceJson, [Text.UTF8Encoding]::new($false))
+        }
     }
     $approvedModelsPath = Join-Path $configDirectory 'approved-models.json'
     if (-not (Test-Path -LiteralPath $approvedModelsPath)) {
@@ -343,9 +365,10 @@ function Write-ESIRuntimeBrokerConfig {
 
     $images = [ordered]@{}
     foreach ($entry in ([ordered]@{
-        'cpu' = 'MistralRSImage'
-        'cuda-ada' = 'MistralRSCudaAdaImage'
-        'cuda-blackwell' = 'MistralRSCudaBlackwellImage'
+        'cpu' = 'InferenceRuntimeImage'
+        'cuda-ampere' = 'InferenceRuntimeCudaAmpereImage'
+        'cuda-ada' = 'InferenceRuntimeCudaAdaImage'
+        'cuda-blackwell' = 'InferenceRuntimeCudaBlackwellImage'
     }).GetEnumerator()) {
         $images[$entry.Key] = @{
             reference = [string]$Config.($entry.Value + 'Reference')
@@ -360,20 +383,21 @@ function Write-ESIRuntimeBrokerConfig {
         pipe_name = [string]$Config.RuntimePipeName
         network_name = [string]$Config.WSLCNetworkName
         ubuntu_rootfs_path = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.UbuntuRootfsRelativePath))
-        litellm_image_tar = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.LiteLLMImageTarRelativePath))
-        mistralrs_container = [string]$Config.MistralRSContainerName
-        litellm_container = [string]$Config.LiteLLMServiceName
-        mistralrs_images = $images
-        mistralrs_device_path = $devicePath
+        api_gateway_image_tar = (Join-Path -Path ([string]$Config.InstallRoot) -ChildPath ([string]$Config.ApiGatewayImageTarRelativePath))
+        inference_runtime_container = [string]$Config.InferenceRuntimeContainerName
+        api_gateway_container = [string]$Config.ApiGatewayContainerName
+        api_gateway_port = $apiGatewayPort
+        inference_runtime_images = $images
+        inference_runtime_device_path = $devicePath
         startup_script_path = Join-Path $Config.InstallRoot 'scripts\Initialize-EnterpriseSIRuntimeConfiguration.ps1'
         generated_config_directory = $generatedDirectory
-        litellm_image = [string]$Config.LiteLLMImageReference
+        api_gateway_image = [string]$Config.ApiGatewayImageReference
         authorized_group = [string]$Config.RuntimeAuthorizedGroup
         monitor_interval_seconds = 5
-        litellm_config_path = Join-Path $generatedDirectory 'litellm.config.yaml'
-        litellm_key_path = Join-Path $ProgramDataRoot 'Secrets\litellm-master-key.txt'
-        mistralrs_models_path = Join-Path $ProgramDataRoot 'Models'
-        mistralrs_config_path = Join-Path $generatedDirectory 'mistralrs.toml'
+        api_gateway_config_path = Join-Path $generatedDirectory 'api-gateway.config.yaml'
+        api_gateway_key_path = Get-ESIApiGatewayKeyPath -ProgramDataRoot $ProgramDataRoot -ForWrite
+        model_store_path = Join-Path $ProgramDataRoot 'Models'
+        inference_runtime_config_path = Join-Path $generatedDirectory 'inference-runtime.toml'
     }
     $path = Join-Path -Path $configDirectory -ChildPath 'runtime-broker.json'
     $runtimeConfigJson = $runtimeConfig | ConvertTo-Json -Depth 4
@@ -381,4 +405,4 @@ function Write-ESIRuntimeBrokerConfig {
     return $path
 }
 
-Export-ModuleMember -Function Get-ESIConfigPath, Read-ESIPackageConfig, Test-ESIConfigValid, Copy-ESIManagedRuntimePayload, New-ESIModelConfiguration, Write-ESIModelConfiguration, Write-ESIRuntimeBrokerConfig
+Export-ModuleMember -Function Get-ESIConfigPath, Get-ESIApiGatewayPort, Get-ESIApiGatewayKeyPath, Get-ESILegacyComponentNames, Read-ESIPackageConfig, Test-ESIConfigValid, Copy-ESIManagedRuntimePayload, New-ESIModelConfiguration, Write-ESIModelConfiguration, Write-ESIRuntimeBrokerConfig

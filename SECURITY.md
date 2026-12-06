@@ -21,6 +21,6 @@ We aim to acknowledge reports within 5 business days and provide a resolution ti
 
 ## Managed deployment security
 
-Run the managed WSLC package on patched enterprise workstations with trusted local administrators. The API gateway exposes an authenticated loopback endpoint on the configured port (default: http://127.0.0.1:4000). The model runtime is only accessible on the internal WSLC network created for it. EnterpriseSI-Manager provides Windows-side runtime management. Protect the gateway key and offline model content using the configured Windows file system Access Control Lists (ACL).
+Run the managed WSLC package on patched enterprise workstations with trusted local administrators. The [API Gateway](./docs/engineering/architecture.md#api-gateway) exposes an authenticated loopback endpoint on the configured port (default: http://127.0.0.1:4000). The [Inference Runtime](./docs/engineering/architecture.md#inference-runtime) is only accessible on the internal WSLC network created for it. [`EnterpriseSI-Manager`](./docs/engineering/architecture.md#manager-service) provides Windows-side runtime management. Protect the [API Gateway](./docs/engineering/architecture.md#api-gateway) key and offline model content using the configured Windows file system Access Control Lists (ACL).
 
 Refer to [managed threat model](docs/admin/threat-model.md) for more information like target-host checks.

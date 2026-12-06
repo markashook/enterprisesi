@@ -20,7 +20,7 @@
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-MistralRS",
+      "SPDXID": "SPDXRef-Package-InferenceRuntime",
       "name": "mistral.rs CPU image",
       "versionInfo": "0.9.5",
       "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
@@ -29,7 +29,7 @@
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-LiteLLM",
+      "SPDXID": "SPDXRef-Package-ApiGateway",
       "name": "litellm",
       "versionInfo": "PLACEHOLDER",
       "downloadLocation": "https://github.com/BerriAI/litellm",
@@ -47,7 +47,16 @@
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-MistralRSCudaAda",
+      "SPDXID": "SPDXRef-Package-InferenceRuntimeCudaAmpere",
+      "name": "mistral.rs CUDA Ampere SM 8.6 image",
+      "versionInfo": "0.9.5",
+      "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Package-InferenceRuntimeCudaAda",
       "name": "mistral.rs CUDA Ada image",
       "versionInfo": "0.9.5",
       "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
@@ -56,7 +65,7 @@
       "copyrightText": "NOASSERTION"
     },
     {
-      "SPDXID": "SPDXRef-Package-MistralRSCudaBlackwell",
+      "SPDXID": "SPDXRef-Package-InferenceRuntimeCudaBlackwell",
       "name": "mistral.rs CUDA Blackwell image",
       "versionInfo": "0.9.5",
       "downloadLocation": "https://github.com/EricLBuehler/mistral.rs",
@@ -74,12 +83,12 @@
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-MistralRS"
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntime"
     },
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-LiteLLM"
+      "relatedSpdxElement": "SPDXRef-Package-ApiGateway"
     },
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
@@ -89,12 +98,17 @@
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-MistralRSCudaAda"
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntimeCudaAmpere"
     },
     {
       "spdxElementId": "SPDXRef-Package-EnterpriseSI",
       "relationshipType": "CONTAINS",
-      "relatedSpdxElement": "SPDXRef-Package-MistralRSCudaBlackwell"
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntimeCudaAda"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-EnterpriseSI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Package-InferenceRuntimeCudaBlackwell"
     }
   ]
 }

@@ -4,10 +4,10 @@
   "InstallRoot": "",
   "ProgramDataRoot": "C:\\ProgramData\\EnterpriseSI",
   "ServiceAccountName": "",
-  "MistralRSContainerName": "EnterpriseSI-MistralRS",
-  "LiteLLMServiceName": "EnterpriseSI-LiteLLM",
-  "MistralRSEndpoint": "http://0.0.0.0:1234",
-  "LiteLLMEndpoint": "http://0.0.0.0:4000",
+  "InferenceRuntimeContainerName": "EnterpriseSI-InferenceRuntime",
+  "ApiGatewayContainerName": "EnterpriseSI-ApiGateway",
+  "InferenceRuntimeEndpoint": "http://0.0.0.0:1234",
+  "ApiGatewayEndpoint": "http://0.0.0.0:4000",
   "RuntimeModelPullsEnabled": true,
-  "RequireLiteLLMApiKey": false
+  "RequireApiGatewayApiKey": false
 }

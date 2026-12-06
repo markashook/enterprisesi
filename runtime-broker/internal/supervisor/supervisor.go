@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -22,6 +24,8 @@ type Supervisor struct {
 	startupError atomic.Pointer[string]
 }
 
+const apiGatewayContainerPort = 4000
+
 type modelRuntime struct {
 	device  string
 	image   config.Image
@@ -29,19 +33,19 @@ type modelRuntime struct {
 }
 
 type Status struct {
-	MistralRSDevice      string `json:"mistralrs_device,omitempty"`
-	ConfigurationApplied bool   `json:"configuration_applied"`
-	ConfigurationError   string `json:"configuration_error,omitempty"`
-	Network              bool   `json:"network"`
-	MistralRS            bool   `json:"mistralrs_running"`
-	MistralRSEnabled     bool   `json:"mistralrs_enabled"`
-	LiteLLM              bool   `json:"litellm_running"`
-	Distro               bool   `json:"distro_running"`
-	MistralRSReady       bool   `json:"mistralrs_ready"`
-	LiteLLMReady         bool   `json:"litellm_ready"`
-	MistralRSDetails     string `json:"mistralrs_details,omitempty"`
-	LiteLLMDetails       string `json:"litellm_details,omitempty"`
-	Timestamp            string `json:"timestamp"`
+	InferenceRuntimeDevice  string `json:"inference_runtime_device,omitempty"`
+	ConfigurationApplied    bool   `json:"configuration_applied"`
+	ConfigurationError      string `json:"configuration_error,omitempty"`
+	Network                 bool   `json:"network"`
+	InferenceRuntime        bool   `json:"inference_runtime_running"`
+	InferenceRuntimeEnabled bool   `json:"inference_runtime_enabled"`
+	ApiGateway              bool   `json:"api_gateway_running"`
+	Distro                  bool   `json:"distro_running"`
+	InferenceRuntimeReady   bool   `json:"inference_runtime_ready"`
+	ApiGatewayReady         bool   `json:"api_gateway_ready"`
+	InferenceRuntimeDetails string `json:"inference_runtime_details,omitempty"`
+	ApiGatewayDetails       string `json:"api_gateway_details,omitempty"`
+	Timestamp               string `json:"timestamp"`
 }
 
 func New(cfg config.Config) *Supervisor {
@@ -57,24 +61,24 @@ func (s *Supervisor) Status(ctx context.Context) (Status, error) {
 	}
 	if active := s.active.Load(); active != nil {
 		status.ConfigurationApplied = true
-		status.MistralRSDevice = active.device
-		status.MistralRSEnabled = active.enabled
+		status.InferenceRuntimeDevice = active.device
+		status.InferenceRuntimeEnabled = active.enabled
 	}
 	status.Network = s.success(ctx, "network", "inspect", s.cfg.NetworkName)
-	if status.MistralRSEnabled {
-		status.MistralRS, status.MistralRSDetails = s.containerStatus(ctx, s.cfg.MistralRSContainer)
+	if status.InferenceRuntimeEnabled {
+		status.InferenceRuntime, status.InferenceRuntimeDetails = s.containerStatus(ctx, s.cfg.InferenceRuntimeContainer)
 	} else if status.ConfigurationApplied {
-		status.MistralRSDetails = "No approved models configured"
+		status.InferenceRuntimeDetails = "No approved models configured"
 	}
-	status.LiteLLM, status.LiteLLMDetails = s.containerStatus(ctx, s.cfg.LiteLLMContainer)
+	status.ApiGateway, status.ApiGatewayDetails = s.containerStatus(ctx, s.cfg.ApiGatewayContainer)
 	status.Distro = s.successWsl(ctx)
-	status.LiteLLMReady = status.LiteLLM && s.LiteLLMReady(ctx)
-	if status.MistralRS && status.LiteLLM {
+	status.ApiGatewayReady = status.ApiGateway && s.ApiGatewayReady(ctx)
+	if status.InferenceRuntime && status.ApiGateway {
 		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		status.MistralRSReady = s.success(probeCtx, "exec", s.cfg.LiteLLMContainer,
+		status.InferenceRuntimeReady = s.success(probeCtx, "exec", s.cfg.ApiGatewayContainer,
 			"python", "-c", "import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=3).close()",
-			"http://"+s.cfg.MistralRSContainer+":1234/v1/models")
+			"http://"+s.cfg.InferenceRuntimeContainer+":1234/v1/models")
 	}
 	return status, nil
 }
@@ -100,14 +104,16 @@ func (s *Supervisor) Start(ctx context.Context) (_ Status, err error) {
 	if err := s.ensureNetwork(ctx); err != nil {
 		return Status{}, err
 	}
-	if s.containerExists(ctx, "EnterpriseSI-Ollama") {
-		if err := s.run(ctx, "remove", "--force", "EnterpriseSI-Ollama"); err != nil {
-			return Status{}, err
+	for _, legacy := range []string{"EnterpriseSI-Ollama", "EnterpriseSI-MistralRS", "EnterpriseSI-LiteLLM"} {
+		if s.containerExists(ctx, legacy) {
+			if err := s.run(ctx, "remove", "--force", legacy); err != nil {
+				return Status{}, err
+			}
 		}
 	}
 	// Replace the containers so the startup settings and mounts take effect.
 	s.active.Store(nil)
-	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.MistralRSContainer} {
+	for _, container := range []string{s.cfg.ApiGatewayContainer, s.cfg.InferenceRuntimeContainer} {
 		if s.containerExists(ctx, container) {
 			if err := s.run(ctx, "remove", "--force", container); err != nil {
 				return Status{}, err
@@ -122,7 +128,7 @@ func (s *Supervisor) Start(ctx context.Context) (_ Status, err error) {
 }
 
 func (s *Supervisor) Stop(ctx context.Context) error {
-	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.MistralRSContainer} {
+	for _, container := range []string{s.cfg.ApiGatewayContainer, s.cfg.InferenceRuntimeContainer} {
 		running, _ := s.containerStatus(ctx, container)
 		if !running {
 			continue
@@ -138,7 +144,7 @@ func (s *Supervisor) Remove(ctx context.Context) error {
 	if err := s.Stop(ctx); err != nil {
 		return err
 	}
-	for _, container := range []string{s.cfg.LiteLLMContainer, s.cfg.MistralRSContainer} {
+	for _, container := range []string{s.cfg.ApiGatewayContainer, s.cfg.InferenceRuntimeContainer} {
 		if s.containerExists(ctx, container) {
 			if err := s.run(ctx, "remove", "--force", container); err != nil {
 				return err
@@ -148,8 +154,8 @@ func (s *Supervisor) Remove(ctx context.Context) error {
 	if err := s.run(ctx, "network", "remove", s.cfg.NetworkName); err != nil {
 		return err
 	}
-	images := []string{s.cfg.LiteLLMImage}
-	for _, image := range s.cfg.MistralRSImages {
+	images := []string{s.cfg.ApiGatewayImage}
+	for _, image := range s.cfg.InferenceRuntimeImages {
 		images = append(images, image.Reference)
 	}
 	for _, image := range images {
@@ -183,7 +189,7 @@ func (s *Supervisor) configureStartup(ctx context.Context) (modelRuntime, error)
 	}
 	cmd := exec.CommandContext(ctx, `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
 		"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", s.cfg.StartupScriptPath,
-		"-ProgramDataRoot", s.cfg.RuntimeRoot, "-MistralRSContainerName", s.cfg.MistralRSContainer,
+		"-ProgramDataRoot", s.cfg.RuntimeRoot, "-InferenceRuntimeContainerName", s.cfg.InferenceRuntimeContainer,
 		"-Device", device, "-OutputDirectory", s.cfg.GeneratedConfigDirectory)
 	output, err := cmd.Output()
 	if err != nil {
@@ -204,16 +210,16 @@ func (s *Supervisor) readModelDevice() (string, config.Image, error) {
 	var settings struct {
 		Device string `json:"device"`
 	}
-	data, err := os.ReadFile(s.cfg.MistralRSDevicePath)
+	data, err := os.ReadFile(s.cfg.InferenceRuntimeDevicePath)
 	if err != nil {
 		return "", config.Image{}, fmt.Errorf("read startup device configuration: %w", err)
 	}
 	if err := json.Unmarshal(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), &settings); err != nil {
 		return "", config.Image{}, fmt.Errorf("parse startup device configuration: %w", err)
 	}
-	image, ok := s.cfg.MistralRSImages[settings.Device]
-	if !ok {
-		return "", config.Image{}, fmt.Errorf("invalid startup device %q; use cpu, cuda-ada, or cuda-blackwell", settings.Device)
+	image, ok := s.cfg.InferenceRuntimeImages[settings.Device]
+	if !ok || image.Reference == "" || image.Tar == "" {
+		return "", config.Image{}, fmt.Errorf("no bundled Inference Runtime image for startup device %q", settings.Device)
 	}
 	return settings.Device, image, nil
 }
@@ -239,7 +245,7 @@ func (s *Supervisor) ensureImages(ctx context.Context, runtime modelRuntime) err
 			return err
 		}
 	}
-	return s.run(ctx, "image", "load", "--input", s.cfg.LiteLLMImageTar)
+	return s.run(ctx, "image", "load", "--input", s.cfg.ApiGatewayImageTar)
 }
 
 func (s *Supervisor) ensureNetwork(ctx context.Context) error {
@@ -250,8 +256,8 @@ func (s *Supervisor) ensureNetwork(ctx context.Context) error {
 }
 
 func (s *Supervisor) ensureContainers(ctx context.Context, runtime modelRuntime) error {
-	for _, container := range []string{s.cfg.MistralRSContainer, s.cfg.LiteLLMContainer} {
-		if container == s.cfg.MistralRSContainer && !runtime.enabled {
+	for _, container := range []string{s.cfg.InferenceRuntimeContainer, s.cfg.ApiGatewayContainer} {
+		if container == s.cfg.InferenceRuntimeContainer && !runtime.enabled {
 			continue
 		}
 		running, _ := s.containerStatus(ctx, container)
@@ -276,28 +282,31 @@ func (s *Supervisor) containerRunArgs(container string, runtime modelRuntime) []
 		"run", "--detach", "--pull", "never", "--name", container,
 		"--network", s.cfg.NetworkName, "--restart", "always",
 	}
-	if container == s.cfg.LiteLLMContainer {
+	if container == s.cfg.ApiGatewayContainer {
 		return append(args,
-			"--publish", "127.0.0.1:4000:4000",
-			"--volume", s.cfg.LiteLLMConfigPath+":/app/config.yaml:ro",
-			"--env", "LITELLM_MASTER_KEY="+s.liteLLMMasterKey(),
-			s.cfg.LiteLLMImage, "--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000",
+			"--publish", fmt.Sprintf("%s:%d", s.apiGatewayAddress(), apiGatewayContainerPort),
+			"--volume", s.cfg.ApiGatewayConfigPath+":/app/config.yaml:ro",
+			"--env", "LITELLM_MASTER_KEY="+s.apiGatewayMasterKey(),
+			s.cfg.ApiGatewayImage, "--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", fmt.Sprint(apiGatewayContainerPort),
 		)
 	}
 	if runtime.device != "cpu" {
 		args = append(args, "--gpus", "all")
 	}
 	return append(args,
-		"--network-alias", s.cfg.MistralRSContainer,
-		"--volume", s.cfg.MistralRSModelsPath+":/models:ro",
-		"--volume", s.cfg.MistralRSConfigPath+":/mistralrs.toml:ro",
+		"--network-alias", s.cfg.InferenceRuntimeContainer,
+		"--volume", s.cfg.ModelStorePath+":/models:ro",
+		"--volume", s.cfg.InferenceRuntimeConfigPath+":/inference-runtime.toml:ro",
 		"--env", "HF_HUB_OFFLINE=1",
-		runtime.image.Reference, "from-config", "-f", "/mistralrs.toml",
+		runtime.image.Reference, "from-config", "-f", "/inference-runtime.toml",
 	)
 }
 
-func (s *Supervisor) liteLLMMasterKey() string {
-	data, err := os.ReadFile(s.cfg.LiteLLMKeyPath)
+func (s *Supervisor) apiGatewayMasterKey() string {
+	data, err := os.ReadFile(s.cfg.ApiGatewayKeyPath)
+	if errors.Is(err, os.ErrNotExist) {
+		data, err = os.ReadFile(filepath.Join(filepath.Dir(s.cfg.ApiGatewayKeyPath), "litellm-master-key.txt"))
+	}
 	if err != nil {
 		return ""
 	}
@@ -392,10 +401,14 @@ func (s *Supervisor) StreamContainerLogs(ctx context.Context, name string, onLin
 	return cmd.Wait()
 }
 
-func (s *Supervisor) LiteLLMReady(ctx context.Context) bool {
+func (s *Supervisor) apiGatewayAddress() string {
+	return fmt.Sprintf("127.0.0.1:%d", s.cfg.ApiGatewayPort)
+}
+
+func (s *Supervisor) ApiGatewayReady(ctx context.Context) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:4000/v1/models", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+s.apiGatewayAddress()+"/v1/models", nil)
 	if err != nil {
 		return false
 	}
@@ -431,7 +444,7 @@ func (s *Supervisor) run(ctx context.Context, args ...string) error {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		details := stderr.String()
-		if key := s.liteLLMMasterKey(); key != "" {
+		if key := s.apiGatewayMasterKey(); key != "" {
 			details = strings.ReplaceAll(details, key, "[redacted]")
 		}
 		return fmt.Errorf("wslc %s failed: %w: %s", args[0], err, details)
